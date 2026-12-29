@@ -12,13 +12,70 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QNetworkReply>
+#include <QSettings>
+#include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QUuid>
+
+QString Horizon::managerHome()
+{
+    return QDir::current().absoluteFilePath("horizon/official");
+}
+
+QString Horizon::cli()
+{
+    return QCoreApplication::applicationDirPath() + "/runtime/horizon-launcher.exe";
+}
+
+void Horizon::configure(QProcess& process, const QString& game)
+{
+    auto env = QProcessEnvironment::systemEnvironment();
+    for (const auto& key : env.keys())
+        if (key.startsWith("HORIZON_", Qt::CaseInsensitive))
+            env.remove(key);
+    env.insert("HORIZON_HOME", game);
+    env.insert("HORIZON_LAUNCHER_HOME", managerHome());
+    env.insert("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1");
+    QDir().mkpath(game);
+    process.setWorkingDirectory(QCoreApplication::applicationDirPath() + "/runtime");
+    process.setProcessEnvironment(env);
+    process.setProgram(cli());
+}
+
+static QString nativeKey(const QString& game, const QString& build)
+{
+    return QCryptographicHash::hash((QDir(game).absolutePath() + "/" + build).toUtf8(), QCryptographicHash::Sha256).toHex();
+}
+
+QString Horizon::nativeVersion(const QString& game, const QString& build)
+{
+    QSettings settings(managerHome() + "/native.ini", QSettings::IniFormat);
+    const auto tag = settings.value(nativeKey(game, build)).toString();
+    static const QRegularExpression native(R"(^native-[a-f0-9]{7}-[a-f0-9]{12}\z)");
+    return native.match(tag).hasMatch() ? tag : QString();
+}
+
+void Horizon::saveNativeVersion(const QString& game, const QString& build, const QString& tag)
+{
+    QSettings settings(managerHome() + "/native.ini", QSettings::IniFormat);
+    settings.setValue(nativeKey(game, build), tag);
+}
+
+QString Horizon::baseTag(const QString& build)
+{
+    static const QRegularExpression nightly(R"(^nightly-\d{4}-\d\d-\d\d-[a-f0-9]{7,40}\z)");
+    if (nightly.match(build).hasMatch())
+        return build;
+    if (build == "2026-12-29-b485bfb5b8cc60ed08fb0fea25b73107ba441b1c8bd22e7240d26ca2b8a713ea")
+        return "nightly-2026-12-29-fbf1ec3";
+    return {};
+}
 
 QString Horizon::directory(const QString& build)
 {
     static const QRegularExpression id(R"(^\d{4}-\d\d-\d\d-[a-f0-9]{64}\z)");
+    if (build == baseTag(build) && !build.isEmpty())
+        return managerHome() + "/versions/" + build;
     if (!id.match(build).hasMatch())
         return {};
     return QDir::current().absoluteFilePath("horizon/" + build + "/horizon-windows-x64");
@@ -37,45 +94,13 @@ QString Horizon::version(const QString& build)
     return release.match(mc).hasMatch() ? mc : QString();
 }
 
-void HorizonOwner::executeTask()
+void HorizonProfile::executeTask()
 {
-    const auto accounts = APPLICATION->accounts();
     if (m_session->launchMode != LaunchMode::Normal || m_session->access_token.isEmpty() ||
         (m_session->account_type != "msa" && m_session->account_type != "elyby"))
         return emitFailed(tr("Horizon requires an online Microsoft or Ely.by profile."));
-
-    QString token;
-    for (int i = 0; i < accounts->count(); ++i) {
-        const auto account = accounts->at(i);
-        if (account->accountType() != AccountType::MSA || !account->hasProfile() || !account->ownsMinecraft())
-            continue;
-        if (m_session->account_type == "msa" && account->profileId() != m_session->uuid)
-            continue;
-        token = account->accessToken();
-        if (account->accountState() == AccountState::Online)
-            break;
-    }
-    if (token.isEmpty())
-        return emitFailed(tr("Add a Microsoft account that owns Minecraft: Java Edition. You can still select Ely.by to play."));
-
-    setStatus(tr("Checking Minecraft ownership…"));
-    QNetworkRequest request(QUrl("https://api.minecraftservices.com/entitlements/license?requestId=" +
-                                 QUuid::createUuid().toString(QUuid::WithoutBraces)));
-    request.setRawHeader("Authorization", "Bearer " + token.toUtf8());
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    request.setTransferTimeout(20000);
-    auto* reply = APPLICATION->network()->get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        reply->deleteLater();
-        if (!reply->error() && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200) {
-            const auto items = QJsonDocument::fromJson(reply->readAll()).object().value("items").toArray();
-            for (const auto& item : items) {
-                if (item.toObject().value("name").toString() == "product_minecraft")
-                    return emitSucceeded();
-            }
-        }
-        emitFailed(tr("Could not verify Java Edition ownership. Refresh your Microsoft account and retry."));
-    });
+    emit logLine(tr("Horizon profile: %1").arg(m_session->account_type == "elyby" ? "Ely.by" : "Microsoft"), MessageLevel::Launcher);
+    emitSucceeded();
 }
 
 HorizonLaunch::HorizonLaunch(LaunchTask* parent, AuthSessionPtr session, MinecraftTarget::Ptr target, const QString& build)
@@ -178,7 +203,21 @@ void HorizonLaunch::runStage(Stage stage)
     if (!profileId.match(uuid).hasMatch())
         return emitFailed(tr("Invalid Minecraft profile ID."));
     QString token = m_session->access_token;
-    if (m_session->account_type == "elyby") {
+    auto executable = m_root + "/horizon-client.exe";
+    const auto nativeTag = Horizon::nativeVersion(game, m_build);
+    if (!nativeTag.isEmpty()) {
+        auto folder = Horizon::managerHome() + "/versions/" + nativeTag;
+        if (!QFileInfo::exists(folder + "/native-mods.json"))
+            return emitFailed(tr("Native Horizon build missing. Rebuild it on the Mods page."));
+        executable = folder + "/horizon-client.exe";
+    }
+    const bool useElyClient = m_session->account_type == "elyby" && nativeTag.isEmpty() &&
+                              Horizon::baseTag(m_build) == "nightly-2026-12-20-c666da0";
+    if (useElyClient) {
+        executable = QCoreApplication::applicationDirPath() + "/runtime/ely/horizon-client.exe";
+        env.insert("HORIZON_AUTH_PROVIDER", "elyby");
+        emit logLine("Elyhorizon 1.1.1 / Minecraft 26.3", MessageLevel::Launcher);
+    } else if (m_session->account_type == "elyby") {
         auto* bridge = new ElySession(uuid, token, this);
         if (!bridge->listen(QHostAddress::LocalHost))
             return emitFailed(bridge->errorString());
@@ -186,6 +225,8 @@ void HorizonLaunch::runStage(Stage stage)
         token = bridge->ticket();
     }
     QJsonObject session{{"name", m_session->player_name}, {"uuid", uuid}, {"access_token", token}};
+    if (useElyClient)
+        session.insert("user_type", "elyby");
     QStringList args{ "--resources", resources, "--game-dir", game, "--home", game, "--session-stdin" };
     const int width = instance->settings()->get("MinecraftWinWidth").toInt();
     const int height = instance->settings()->get("MinecraftWinHeight").toInt();
@@ -203,7 +244,7 @@ void HorizonLaunch::runStage(Stage stage)
         m_process.write(QJsonDocument(session).toJson(QJsonDocument::Compact));
         m_process.closeWriteChannel();
     });
-    m_process.start(m_root + "/horizon-client.exe", args);
+    m_process.start(executable, args);
 }
 
 void HorizonLaunch::proceed()

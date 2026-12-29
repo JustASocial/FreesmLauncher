@@ -281,6 +281,7 @@ set(MINECRAFT_SOURCES
     minecraft/launch/Horizon.cpp
     minecraft/launch/ElySession.cpp
     ui/pages/modplatform/HorizonPage.cpp
+    ui/pages/instance/HorizonMods.cpp
     minecraft/launch/LauncherPartLaunch.cpp
     minecraft/launch/LauncherPartLaunch.h
     minecraft/launch/MinecraftTarget.cpp

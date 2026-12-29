@@ -27,15 +27,22 @@ Based on Prism Launcher **12.0.0**
 
 ## What's New
 
-This fork adds **Horizon (Rust)** alongside Java instances on Windows x64. Each instance keeps its own saves, options and mods. Multiple instances can share the prepared resources for the same build.
+Windows x64 builds add **Horizon · Rust** next to **Minecraft · Java**. Use your own copy of Java Edition. Minecraft files, accounts and worlds are not bundled.
 
-1. In **Settings → Accounts**, add a Microsoft account that owns Minecraft: Java Edition. To play under your Ely.by identity, add and select Ely.by as well.
-2. Open **Add Instance → Horizon · Rust**, select a nightly and click **Download build**. Freesm checks GitHub's SHA-256 and queries both executables through the [Horizon Launch API](https://github.com/horizon-rust/horizon/blob/main/docs/api/launch-guide.md).
-3. Check the detected Minecraft version, name the instance and click **OK**. Launch normally. The first run downloads the matching game files and prepares resources with Java. The game itself runs in Rust.
+1. Select an Ely.by or Microsoft profile. Ely.by no longer requires a second account.
+2. Open **Add Instance → Horizon · Rust**. The official catalog shows the game version and build ID. Choose an installed build or download one. Keep its folder when moving instances because old nightlies expire.
+3. Choose **Elyhorizon 1.1.1** for native Ely.by identity and skins on 26.3. It combines the [Elyhorizon client](https://github.com/kkerneldev/Elyhorizon/releases/tag/elyhorizon-v1.1.1) with matching 26.3 resources. Other builds use a per-game loopback service for Ely.by joins without native Ely.by skin support. The server must support Ely.by. Microsoft Realms and signed chat require Microsoft.
+4. Launch normally. The first run uses Java 25 to prepare resources. The game runs in Rust. Back up worlds before switching builds.
 
-Horizon requires an online ownership check on each launch. Ely.by works as a separate playing identity through a per-game loopback service for [server joins](https://docs.ely.by/en/minecraft-auth.html). Only servers configured for Ely.by can authenticate that identity. Microsoft Realms, signed chat and Ely.by skin rendering are not supported by this integration for Ely.by profiles. Do not install Java loaders or Java mods in a Horizon instance.
+### Horizon mods
 
-Nightlies expire upstream. Keep the corresponding `horizon/` directory when moving instances. Back up worlds before testing a new build. This fork does not ship Minecraft files. The upstream download links below refer to standard FreesmLauncher.
+**Edit → Horizon · Mods** reads the full registry and supports search, install, enable, disable and removal. Horizon checks compatibility and package integrity during installation. A listed project may have no release for your exact build.
+
+Content and WebAssembly mods load directly. After changing native mods choose **Build native mods**. Horizon downloads the SDK and toolchain. Native code and build scripts run with your Windows permissions. Only approve trusted sources. A successful build uses the SDK client with the Ely.by bridge. Choose **Base client** to switch back. Keep Java mods in separate Java instances.
+
+### Windows packaging
+
+After installing Freesm to a staging directory run `scripts/Install-Horizon.ps1 -LauncherDirectory <staging-directory>` in PowerShell. It verifies SHA-256 for Horizon launcher 0.2.162 and Elyhorizon 1.1.1 before unpacking them into `runtime/`. The links below refer to upstream FreesmLauncher.
 
 ## Screenshots
 

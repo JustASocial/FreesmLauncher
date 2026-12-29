@@ -4,7 +4,7 @@
 #include <QPointer>
 
 class NewInstanceDialog;
-class QNetworkReply;
+class QProcess;
 class QTreeWidget;
 class QLabel;
 class QPushButton;
@@ -29,7 +29,8 @@ private:
     QPushButton* m_refresh;
     QPushButton* m_install;
     QProgressBar* m_progress;
-    QPointer<QNetworkReply> m_request;
+    QProcess* m_request = nullptr;
+    void populate(const QByteArray& response);
     bool m_busy = false;
     bool m_initialized = false;
 };

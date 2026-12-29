@@ -5,13 +5,19 @@
 #include <QProcess>
 
 namespace Horizon {
+QString managerHome();
+QString cli();
+QString baseTag(const QString& build);
+QString nativeVersion(const QString& game, const QString& build);
+void saveNativeVersion(const QString& game, const QString& build, const QString& tag);
+void configure(QProcess& process, const QString& game);
 QString directory(const QString& build);
 QString version(const QString& build);
 }
 
-class HorizonOwner final : public LaunchStep {
+class HorizonProfile final : public LaunchStep {
 public:
-    HorizonOwner(LaunchTask* parent, AuthSessionPtr session) : LaunchStep(parent), m_session(session) {}
+    HorizonProfile(LaunchTask* parent, AuthSessionPtr session) : LaunchStep(parent), m_session(session) {}
     void executeTask() override;
 private:
     AuthSessionPtr m_session;

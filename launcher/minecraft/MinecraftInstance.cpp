@@ -1148,7 +1148,7 @@ QString MinecraftInstance::getStatusbarDescription()
     QString description;
     const auto horizon = m_settings->get("HorizonBuild").toString();
     if (!horizon.isEmpty())
-        description += "Horizon · Rust · " + horizon.left(10) + "  /  ";
+        description += "Horizon · Rust · " + (horizon.startsWith("nightly-") ? horizon.mid(8) : horizon.left(10)) + "  /  ";
     description.append(tr("Minecraft %1").arg(mcVersion));
     if (m_settings->get("ShowGameTime").toBool()) {
         if (lastTimePlayed() > 0 && lastLaunch() > 0) {
@@ -1230,7 +1230,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
 
     const auto horizon = settings()->get("HorizonBuild").toString();
     if (!horizon.isEmpty())
-        process->appendStep(makeShared<HorizonOwner>(pptr, session));
+        process->appendStep(makeShared<HorizonProfile>(pptr, session));
 
     // run pre-load command if that's needed, before the metadata is loaded
     if (!getPreLoadCommand().isEmpty()) {

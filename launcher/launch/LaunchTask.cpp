@@ -298,6 +298,8 @@ void LaunchTask::emitSucceeded()
 void LaunchTask::emitFailed(QString reason)
 {
     m_instance->setRunning(false);
+    if (!m_instance->settings()->get("HorizonBuild").toString().isEmpty() && !reason.isEmpty())
+        onLogLine(reason, MessageLevel::Fatal);
     m_instance->setCrashed(true);
     Task::emitFailed(reason);
 }
