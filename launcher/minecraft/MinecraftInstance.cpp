@@ -65,6 +65,7 @@
 #include "minecraft/launch/EnsureAvailableMemory.h"
 #include "minecraft/launch/EnsureOfflineLibraries.h"
 #include "minecraft/launch/ExtractNatives.h"
+#include "minecraft/launch/Horizon.h"
 #include "minecraft/launch/LauncherPartLaunch.h"
 #include "minecraft/launch/ModMinecraftJar.h"
 #include "minecraft/launch/PrintInstanceInfo.h"
@@ -274,6 +275,7 @@ void MinecraftInstance::loadSpecificSettings()
     }
 
     // Join server on launch, this does not have a global override
+    m_settings->registerSetting("HorizonBuild", "");
     m_settings->registerSetting("JoinServerOnLaunch", false);
     m_settings->registerSetting("JoinServerOnLaunchAddress", "");
     m_settings->registerSetting("JoinWorldOnLaunch", "");
@@ -1144,6 +1146,9 @@ QString MinecraftInstance::getStatusbarDescription()
     }
 
     QString description;
+    const auto horizon = m_settings->get("HorizonBuild").toString();
+    if (!horizon.isEmpty())
+        description += "Horizon · Rust · " + horizon.left(10) + "  /  ";
     description.append(tr("Minecraft %1").arg(mcVersion));
     if (m_settings->get("ShowGameTime").toBool()) {
         if (lastTimePlayed() > 0 && lastLaunch() > 0) {
@@ -1223,6 +1228,10 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         process->appendStep(step);
     }
 
+    const auto horizon = settings()->get("HorizonBuild").toString();
+    if (!horizon.isEmpty())
+        process->appendStep(makeShared<HorizonOwner>(pptr, session));
+
     // run pre-load command if that's needed, before the metadata is loaded
     if (!getPreLoadCommand().isEmpty()) {
         auto step = makeShared<LaunchCommand>(pptr, getPreLoadCommand(), tr("Pre-Load"));
@@ -1251,9 +1260,9 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         process->appendStep(step);
     }
 
-    if (session->wants_ely_patch) {
+    if (horizon.isEmpty() && session->wants_ely_patch) {
         process->appendStep(makeShared<ApplyAuthPatch>(pptr, m_runtimeContext, mode, ApplyAuthPatch::Stage::Ely));
-    } else if (session->wants_authlib_injector) {
+    } else if (horizon.isEmpty() && session->wants_authlib_injector) {
         process->appendStep(makeShared<ApplyAuthPatch>(pptr, m_runtimeContext, mode, ApplyAuthPatch::Stage::Injector));
     }
 
@@ -1267,51 +1276,55 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
         process->appendStep(makeShared<EnsureOfflineLibraries>(pptr, this));
     }
 
-    // if there are any jar mods
-    {
-        process->appendStep(makeShared<ModMinecraftJar>(pptr));
-    }
+    if (!horizon.isEmpty()) {
+        process->appendStep(makeShared<HorizonLaunch>(pptr, session, targetToJoin, horizon));
+    } else {
+        // if there are any jar mods
+        {
+            process->appendStep(makeShared<ModMinecraftJar>(pptr));
+        }
 
-    // Scan mods folders for mods
-    {
-        process->appendStep(makeShared<ScanModFolders>(pptr));
-    }
+        // Scan mods folders for mods
+        {
+            process->appendStep(makeShared<ScanModFolders>(pptr));
+        }
 
-    // make sure we have enough RAM, warn the user if we don't
-    {
-        process->appendStep(makeShared<EnsureAvailableMemory>(pptr, this));
-    }
+        // make sure we have enough RAM, warn the user if we don't
+        {
+            process->appendStep(makeShared<EnsureAvailableMemory>(pptr, this));
+        }
 
-    // print some instance info here...
-    {
-        process->appendStep(makeShared<PrintInstanceInfo>(pptr, session, targetToJoin));
-    }
+        // print some instance info here...
+        {
+            process->appendStep(makeShared<PrintInstanceInfo>(pptr, session, targetToJoin));
+        }
 
-    // extract native jars if needed
-    {
-        process->appendStep(makeShared<ExtractNatives>(pptr));
-    }
+        // extract native jars if needed
+        {
+            process->appendStep(makeShared<ExtractNatives>(pptr));
+        }
 
-    // reconstruct assets if needed
-    {
-        process->appendStep(makeShared<ReconstructAssets>(pptr));
-    }
+        // reconstruct assets if needed
+        {
+            process->appendStep(makeShared<ReconstructAssets>(pptr));
+        }
 
-    if (m_settings->get("EnableDiscordRichPresence").toBool()) {
-        process->appendStep(makeShared<SetDiscordActivity>(pptr, true));
-    }
+        if (m_settings->get("EnableDiscordRichPresence").toBool()) {
+            process->appendStep(makeShared<SetDiscordActivity>(pptr, true));
+        }
 
-    {
-        // actually launch the game
-        auto step = makeShared<LauncherPartLaunch>(pptr);
-        step->setWorkingDirectory(gameRoot());
-        step->setAuthSession(session);
-        step->setTargetToJoin(targetToJoin);
-        process->appendStep(step);
-    }
+        {
+            // actually launch the game
+            auto step = makeShared<LauncherPartLaunch>(pptr);
+            step->setWorkingDirectory(gameRoot());
+            step->setAuthSession(session);
+            step->setTargetToJoin(targetToJoin);
+            process->appendStep(step);
+        }
 
-    if (m_settings->get("EnableDiscordRichPresence").toBool()) {
-        process->appendStep(makeShared<SetDiscordActivity>(pptr, false));
+        if (m_settings->get("EnableDiscordRichPresence").toBool()) {
+            process->appendStep(makeShared<SetDiscordActivity>(pptr, false));
+        }
     }
 
     // run post-exit command if that's needed

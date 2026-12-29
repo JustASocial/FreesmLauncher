@@ -3,6 +3,7 @@ include(ECMMarkAsTest)
 include(ECMMarkNonGuiExecutable)
 
 set(TEST_SOURCES
+    ElySession_test.cpp
     FileSystem_test.cpp
     GZip_test.cpp
     GradleSpecifier_test.cpp

@@ -52,7 +52,14 @@ class CustomPage : public QWidget, public BasePage {
    public:
     explicit CustomPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     ~CustomPage() override;
-    QString displayName() const override { return tr("Custom"); }
+    QString displayName() const override
+    {
+#if defined(Q_OS_WIN) && defined(Q_PROCESSOR_X86_64)
+        return "Minecraft · Java";
+#else
+        return tr("Custom");
+#endif
+    }
     QIcon icon() const override { return QIcon::fromTheme("minecraft"); }
     QString id() const override { return "vanilla"; }
     QString helpPage() const override { return "Vanilla-platform"; }

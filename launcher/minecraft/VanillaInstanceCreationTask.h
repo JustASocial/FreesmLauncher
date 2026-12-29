@@ -11,6 +11,7 @@ class VanillaCreationTask final : public InstanceTask {
     explicit VanillaCreationTask(BaseVersion::Ptr version) : m_version(std::move(version)) {}
     VanillaCreationTask(BaseVersion::Ptr version, QString loader, BaseVersion::Ptr loaderVersion);
 
+    void setHorizonBuild(const QString& build) { m_horizon = build; }
     void executeTask() override;
 
    private:
@@ -20,6 +21,7 @@ class VanillaCreationTask final : public InstanceTask {
     BaseVersion::Ptr m_version;
 
     bool m_usingLoader = false;
+    QString m_horizon;
     QString m_loader;
     BaseVersion::Ptr m_loaderVersion;
 };

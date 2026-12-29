@@ -25,6 +25,18 @@ Based on Prism Launcher **12.0.0**
 
 </div>
 
+## What's New
+
+This fork adds **Horizon (Rust)** alongside Java instances on Windows x64. Each instance keeps its own saves, options and mods. Multiple instances can share the prepared resources for the same build.
+
+1. In **Settings → Accounts**, add a Microsoft account that owns Minecraft: Java Edition. To play under your Ely.by identity, add and select Ely.by as well.
+2. Open **Add Instance → Horizon · Rust**, select a nightly and click **Download build**. Freesm checks GitHub's SHA-256 and queries both executables through the [Horizon Launch API](https://github.com/horizon-rust/horizon/blob/main/docs/api/launch-guide.md).
+3. Check the detected Minecraft version, name the instance and click **OK**. Launch normally. The first run downloads the matching game files and prepares resources with Java. The game itself runs in Rust.
+
+Horizon requires an online ownership check on each launch. Ely.by works as a separate playing identity through a per-game loopback service for [server joins](https://docs.ely.by/en/minecraft-auth.html). Only servers configured for Ely.by can authenticate that identity. Microsoft Realms, signed chat and Ely.by skin rendering are not supported by this integration for Ely.by profiles. Do not install Java loaders or Java mods in a Horizon instance.
+
+Nightlies expire upstream. Keep the corresponding `horizon/` directory when moving instances. Back up worlds before testing a new build. This fork does not ship Minecraft files. The upstream download links below refer to standard FreesmLauncher.
+
 ## Screenshots
 
 <details>

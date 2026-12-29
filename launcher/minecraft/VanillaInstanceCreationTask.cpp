@@ -27,11 +27,17 @@ void VanillaCreationTask::executeTask()
             components->setComponentVersion(m_loader, m_loaderVersion->descriptor());
         }
 
+        if (!m_horizon.isEmpty())
+            m_instance->settings()->set("HorizonBuild", m_horizon);
         m_instance->setName(name());
         m_instance->setIconKey(m_instIcon);
 
         components->saveNow();
     }
 
-    downloadFiles(m_instance.get());
+    // Only fetch Minecraft files after the ownership check at launch.
+    if (!m_horizon.isEmpty())
+        emitSucceeded();
+    else
+        downloadFiles(m_instance.get());
 }
