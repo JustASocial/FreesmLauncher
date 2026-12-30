@@ -38,9 +38,9 @@ Windows x64 builds add **Horizon · Rust** next to **Minecraft · Java**. Use yo
 
 In Rust instances **Edit** shows installed mods, resource packs and shaders. Choose **Download → Horizon** for the full registry with search and type filters. Horizon verifies compatibility and checksums. Data packs target a selected world. Modpacks create a separate Horizon CLI profile.
 
-Choose a file on Modrinth or CurseForge (API key required for CurseForge), or import a local file. JAR imports use horizon-port-pack and ask before installing a partial port. Java logic and dependencies are not automatically translated. For Fabric source export, select horizon-port.jar from a separate [Horizon Translator](https://github.com/merenotnoonereal/Horizon-Translator) installation. Read PORTING.md. Modern Horizon clients cannot load legacy .hnmod output.
+Choose a file on Modrinth or CurseForge (API key required for CurseForge), or import a local file. JAR imports use horizon-port-pack and request confirmation for partial ports. Supported content is packed into .hmod and read back with the Horizon library. The report can search the registry by ID. Java logic and dependencies are not automatically translated. For Fabric source export, select horizon-port.jar from a separate [Horizon Translator](https://github.com/merenotnoonereal/Horizon-Translator) installation. Read PORTING.md. Modern Horizon clients cannot load legacy .hnmod output.
 
-Settings → Appearance includes light and dark Material You themes. Russian or English is selected from your system and can be changed manually. The Windows x64 installer requires WebView2 and checks the archive SHA-256. Close the launcher before upgrading. An upgrade retains UserData.
+New installations start in Freesm Dark. Settings → Appearance offers Material You · Dark and Material You · Light without replacing the original Freesm interface or removing any actions. Russian or English is selected from your system and can be changed manually. The Windows x64 installer requires WebView2 and checks the archive SHA-256. Close the launcher before upgrading. An upgrade retains UserData.
 
 Content and WebAssembly mods load directly. After changing native mods choose **Build native mods**. Horizon downloads the SDK and toolchain. Native code and build scripts run with your Windows permissions. Only approve trusted sources. A successful build uses the SDK client with the Ely.by bridge. Choose **Base client** to switch back. Keep Java mods in separate Java instances.
 
@@ -48,7 +48,7 @@ Content and WebAssembly mods load directly. After changing native mods choose **
 
 After installing Freesm to a staging directory run `scripts/Install-Horizon.ps1 -LauncherDirectory <staging-directory>` in PowerShell. It verifies SHA-256 for Horizon launcher 0.2.162 and Elyhorizon 1.1.1 before unpacking them into `runtime/`. The links below refer to upstream FreesmLauncher.
 
-For JAR import build `cargo build --locked --release -p horizon-port-pack-cli` from [Horizon](https://github.com/horizon-rust/horizon/tree/de1eaaee2cee4d66398e30b943aa5566715c198d) and copy `horizon-port-pack.exe` to `runtime/`. Build the installer from a clean staging folder without personal data (Rust GNU x64, MinGW, Python 3.10+) — `installer/Build-Setup.ps1 -Staging <HorizonPreview> -Output <dist>`.
+For JAR import build `cargo build --locked --release -p horizon-port-pack-cli` from [Horizon](https://github.com/horizon-rust/horizon/tree/de1eaaee2cee4d66398e30b943aa5566715c198d) and copy `horizon-port-pack.exe` to `runtime/`. Build the [runtime tools](../translator/README.md). Build the installer from a clean staging folder without personal data (Rust GNU x64, MinGW, Python 3.10+) — `installer/Build-Setup.ps1 -Staging <HorizonPreview> -Output <dist>`.
 
 ## Screenshots
 

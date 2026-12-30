@@ -147,7 +147,7 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
 #endif
     }
 
-    auto* checkboxButtonsContainer = new QVBoxLayout(this);
+    auto* checkboxButtonsContainer = new QVBoxLayout;
     checkboxButtonsContainer->addWidget(m_copyTemplateDirCheckbox);
     checkboxButtonsContainer->setAlignment(m_copyTemplateDirCheckbox, Qt::AlignRight);
 

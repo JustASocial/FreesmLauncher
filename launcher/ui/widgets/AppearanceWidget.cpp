@@ -36,6 +36,7 @@
 
 #include "AppearanceWidget.h"
 #include "ui_AppearanceWidget.h"
+#include "minecraft/launch/HorizonLanguage.h"
 
 #include <DesktopServices.h>
 #include <QGraphicsOpacityEffect>
@@ -50,6 +51,8 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
     : QWidget(parent), m_ui(new Ui::AppearanceWidget), m_themesOnly(themesOnly)
 {
     m_ui->setupUi(this);
+    if (m_ui->snowCheckBox->text() == "Enable Snow Effect (CPU intensive)")
+        m_ui->snowCheckBox->setText(hzText("Enable Snow Effect (CPU intensive)", "Эффект снега (нагружает процессор)"));
 
     connect(m_ui->enableCatCheckBox, &QCheckBox::toggled, m_ui->catSettingsBox, &QWidget::setEnabled);
 
@@ -138,6 +141,8 @@ void AppearanceWidget::loadSettings()
 void AppearanceWidget::retranslateUi()
 {
     m_ui->retranslateUi(this);
+    if (m_ui->snowCheckBox->text() == "Enable Snow Effect (CPU intensive)")
+        m_ui->snowCheckBox->setText(hzText("Enable Snow Effect (CPU intensive)", "Эффект снега (нагружает процессор)"));
 }
 
 void AppearanceWidget::applyIconTheme(int index)

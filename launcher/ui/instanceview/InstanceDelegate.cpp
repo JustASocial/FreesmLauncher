@@ -123,7 +123,8 @@ static QSize viewItemTextSize(const QStyleOptionViewItem* option)
     textLayout.setFont(option->font);
     textLayout.setText(option->text);
     const int textMargin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, option, option->widget) + 1;
-    QRect bounds(0, 0, 100 - 2 * textMargin, 600);
+    const int width = qApp->property("materialMotion").toBool() ? 128 : 100;
+    QRect bounds(0, 0, width - 2 * textMargin, 600);
     qreal height = 0, widthUsed = 0;
     viewItemTextLayout(textLayout, bounds.width(), height, widthUsed);
     const QSize size(qCeil(widthUsed), qCeil(height));
@@ -145,7 +146,9 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
 
     const int iconSize = 48;
+    const bool material = qApp->property("materialMotion").toBool();
     QRect iconbox = opt.rect;
+    if (material) iconbox.translate(0,12);
     const int textMargin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, 0, opt.widget) + 1;
     QRect textRect = opt.rect;
     QRect textHighlightRect = textRect;
@@ -155,7 +158,19 @@ void ListViewDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opti
     textHighlightRect.adjust(0, iconSize + 5, 0, 0);
 
     // draw background
-    drawSelectionRect(painter, opt, textHighlightRect);
+    if (material) {
+        const bool selected = opt.state.testFlag(QStyle::State_Selected);
+        const auto surface = opt.palette.color(selected ? QPalette::Highlight : QPalette::AlternateBase);
+        auto edge = opt.palette.color(QPalette::Link);
+        edge.setAlpha(selected ? 230 : 32);
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(edge,selected ? 2 : 1));
+        painter->setBrush(surface);
+        painter->drawRoundedRect(opt.rect.adjusted(2,2,-2,-2),20,20);
+        textRect.adjust(8,16,-8,-8);
+    } else {
+        drawSelectionRect(painter, opt, textHighlightRect);
+    }
 
     // icon mode and state, also used for badges
     QIcon::Mode mode = QIcon::Normal;
@@ -226,6 +241,7 @@ QSize ListViewDelegate::sizeHint(const QStyleOptionViewItem& option, const QMode
     QSize szz = viewItemTextSize(&opt);
     height += szz.height();
     // FIXME: maybe the icon items could scale and keep proportions?
+    if (qApp->property("materialMotion").toBool()) return QSize(144, qMax(126,height+28));
     QSize sz(100, height);
     return sz;
 }

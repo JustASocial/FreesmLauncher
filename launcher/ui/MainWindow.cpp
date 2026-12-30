@@ -43,6 +43,7 @@
 #include "FileSystem.h"
 
 #include "MainWindow.h"
+#include "minecraft/launch/HorizonLanguage.h"
 #include "ui_MainWindow.h"
 
 #include <QDir>
@@ -265,6 +266,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
 
     updateThemeMenu();
     updateMainToolBar();
+    ui->mainToolBar->installEventFilter(this);
     // OSX magic.
     setUnifiedTitleAndToolBarOnMac(true);
 
@@ -373,7 +375,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(APPLICATION, &Application::globalSettingsApplied, this, &MainWindow::globalSettingsClosed);
 
     m_statusLeft = new QLabel(tr("No instance selected"), this);
-    m_statusCenter = new QLabel(tr("Total playtime: 0s"), this);
+    m_statusCenter = new QLabel(this);
     statusBar()->addPermanentWidget(m_statusLeft, 1);
     statusBar()->addPermanentWidget(m_statusCenter, 0);
 
@@ -452,6 +454,7 @@ void MainWindow::retranslateUi()
     }
 
     ui->retranslateUi(this);
+    updateStatusCenter();
 
     MinecraftAccountPtr defaultAccount = APPLICATION->accounts()->defaultAccount();
     if (defaultAccount) {
@@ -777,6 +780,18 @@ void MainWindow::defaultAccountChanged()
 
 bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
 {
+    if (obj == ui->mainToolBar && (ev->type()==QEvent::Resize || ev->type()==QEvent::StyleChange || ev->type()==QEvent::Show)) {
+        auto* bar = ui->mainToolBar;
+        const bool compact = qApp->property("materialMotion").toBool() && bar->width()<960;
+        auto style = compact ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon;
+        if (bar->toolButtonStyle()!=style) bar->setToolButtonStyle(style);
+        for (auto* action : {ui->actionAddInstance,ui->actionAccountsButton}) {
+            if (auto* button = qobject_cast<QToolButton*>(bar->widgetForAction(action))) {
+                auto mode = compact && bar->width()<680 ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon;
+                if (button->toolButtonStyle()!=mode) button->setToolButtonStyle(mode);
+            }
+        }
+    }
     if (obj == view) {
         if (ev->type() == QEvent::KeyPress) {
             secretEventFilter->input(ev);
@@ -1805,11 +1820,15 @@ void MainWindow::updateStatusCenter()
     m_statusCenter->setVisible(APPLICATION->settings()->get("ShowGlobalGameTime").toBool());
 
     int64_t timePlayed = APPLICATION->instances()->getTotalPlayTime();
-    if (timePlayed > 0) {
-        m_statusCenter->setText(
-            tr("Total playtime: %1")
-                .arg(Time::prettifyDuration(timePlayed, APPLICATION->settings()->get("ShowGameTimeWithoutDays").toBool())));
+    if (timePlayed <= 0) {
+        auto label = tr("Total playtime: 0s");
+        if (label == "Total playtime: 0s")
+            label = hzText("Total playtime: 0s", "Общее время игры: 0 с");
+        m_statusCenter->setText(label);
+        return;
     }
+    m_statusCenter->setText(tr("Total playtime: %1")
+                                .arg(Time::prettifyDuration(timePlayed, APPLICATION->settings()->get("ShowGameTimeWithoutDays").toBool())));
 }
 // "Instance actions" are actions that require an instance to be selected (i.e. "new instance" is not here)
 // Actions that also require other conditions (e.g. a running instance) won't be changed.

@@ -5,6 +5,8 @@
 #include "settings/SettingsObject.h"
 #include "HorizonImport.h"
 #include <QDialog>
+#include <QCache>
+#include <QDateTime>
 #include <QInputDialog>
 #include "ui/themes/MaterialTheme.h"
 #include <QScrollBar>
@@ -44,6 +46,14 @@ QJsonArray readArray(const QString& path, const QString& field)
         return {};
     return QJsonDocument::fromJson(file.readAll()).object().value(field).toArray();
 }
+QCache<QString,QJsonArray> catalogCache(4);
+
+QString cacheKey(const QString& path)
+{
+    const QFileInfo f(path);
+    return path + "|" + QString::number(f.size()) + "|" + QString::number(f.lastModified().toMSecsSinceEpoch());
+}
+
 enum Role { Project = Qt::UserRole, Description, Native, Installed, Enabled, Query, Picture, Local, Loading, Package, Kind };
 }
 
@@ -98,9 +108,9 @@ HorizonMods::HorizonMods(MinecraftInstance* instance, QString kind, bool catalog
     m_list->setHeaderLabels({lang("Name", "Название"), lang("Type", "Тип"), "Minecraft", lang("Installed", "Установлено")});
     m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_list->header()->setStretchLastSection(false);
-    m_list->setColumnWidth(1, 90);
+    m_list->setColumnWidth(1, 150);
     m_list->setColumnWidth(2, 130);
-    m_list->setColumnWidth(3, 125);
+    m_list->setColumnWidth(3, 145);
     layout->addWidget(m_list, 1);
     m_detail = new QLabel;
     m_status = new QLabel;
@@ -199,6 +209,26 @@ HorizonMods::HorizonMods(MinecraftInstance* instance, QString kind, bool catalog
         selection();
     });
     Horizon::configure(m_cli, m_game);
+    connect(&m_reader,&QProcess::finished,this,[this](int code,QProcess::ExitStatus exit) {
+        const auto file = m_game + "/mod-browser/horizon-index.json";
+        const auto key = m_reader.property("key").toString();
+        if (key==cacheKey(file)) {
+            const auto response = QJsonDocument::fromJson(m_reader.readAllStandardOutput());
+            auto projects = !code && exit==QProcess::NormalExit && response.isArray()
+                ? response.array() : readArray(file,"projects");
+            catalogCache.insert(key,new QJsonArray(projects));
+        } else {
+            m_reader.readAllStandardOutput();
+        }
+        m_reader.readAllStandardError();
+        load();
+    });
+    connect(&m_reader,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e) {
+        if(e!=QProcess::FailedToStart) return;
+        const auto file = m_game + "/mod-browser/horizon-index.json";
+        catalogCache.insert(cacheKey(file),new QJsonArray(readArray(file,"projects")));
+        load();
+    });
     connect(&m_cli, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart)
             finished(false);
@@ -210,6 +240,11 @@ HorizonMods::HorizonMods(MinecraftInstance* instance, QString kind, bool catalog
 
 HorizonMods::~HorizonMods()
 {
+    disconnect(&m_reader,nullptr,this,nullptr);
+    if (m_reader.state()!=QProcess::NotRunning) {
+        m_reader.kill();
+        m_reader.waitForFinished(1500);
+    }
     disconnect(&m_cli, nullptr, this, nullptr);
     if (m_cli.state() != QProcess::NotRunning) {
         m_cli.kill();
@@ -219,7 +254,7 @@ HorizonMods::~HorizonMods()
 
 bool HorizonMods::apply()
 {
-    if (!m_lock)
+    if (!busy())
         return true;
     QMessageBox::information(this, "Horizon", lang("Wait for the current operation to finish.", "Дождитесь окончания операции."));
     return false;
@@ -267,7 +302,17 @@ void HorizonMods::load()
                 disabled.insert(line.mid(4, line.size() - 10));
         }
     }
-    auto projects = readArray(m_game + "/mod-browser/horizon-index.json", "projects");
+    QJsonArray projects;
+    const auto indexPath = m_game + "/mod-browser/horizon-index.json";
+    if ((m_catalog || !installed.isEmpty()) && QFileInfo::exists(indexPath)) {
+        const auto key = cacheKey(indexPath);
+        if (auto* cached = catalogCache.object(key)) {
+            projects = *cached;
+        } else if (m_reader.state()==QProcess::NotRunning) {
+            m_reader.setProperty("key",key);
+            m_reader.start(QCoreApplication::applicationDirPath()+"/runtime/horizon-catalog.exe",{indexPath});
+        }
+    }
     QSet<QString> seen;
     auto add = [&](const QJsonObject& p) {
         const auto id = p.value("id").toString();
@@ -485,6 +530,12 @@ void HorizonMods::browse()
     tabs->addTab(dialog.mr = new HorizonImport(m_instance,m_kind,false), "Modrinth");
     tabs->addTab(dialog.cf = new HorizonImport(m_instance,m_kind,true), "CurseForge");
     tabs->addTab(dialog.catalog = new HorizonMods(m_instance,m_kind,true), "Horizon");
+    dialog.mr->findPort = dialog.cf->findPort = [tabs,catalog=dialog.catalog](const QString& id) {
+        tabs->setCurrentIndex(2);
+        catalog->m_filter->setCurrentIndex(0);
+        catalog->m_search->setText(id);
+        catalog->m_search->setFocus();
+    };
     tabs->setCurrentIndex(2);
     dialog.catalog->openedImpl();
     dialog.exec();

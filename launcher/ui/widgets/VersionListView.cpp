@@ -135,8 +135,10 @@ void VersionListView::paintInfoLabel(QPaintEvent* event) const
     // calculate the rect for the overlay
     QPainter painter(viewport());
     painter.setRenderHint(QPainter::Antialiasing, true);
-    QFont font("sans", 20);
-    font.setBold(true);
+    const bool material = qApp->property("materialMotion").toBool();
+    QFont font = material ? this->font() : QFont("sans",20);
+    if (material) font.setWeight(QFont::Medium);
+    else font.setBold(true);
 
     QRect bounds = viewport()->geometry();
     bounds.moveTop(0);
@@ -145,7 +147,12 @@ void VersionListView::paintInfoLabel(QPaintEvent* event) const
 
     QColor background = QApplication::palette().color(QPalette::WindowText);
     QColor foreground = QApplication::palette().color(QPalette::Base);
-    foreground.setAlpha(190);
+    if (material) {
+        background = palette().color(QPalette::Button);
+        foreground = palette().color(QPalette::ButtonText);
+    } else {
+        foreground.setAlpha(190);
+    }
     painter.setFont(font);
     auto fontMetrics = painter.fontMetrics();
     auto textRect = fontMetrics.boundingRect(innerBounds, Qt::AlignHCenter | Qt::TextWordWrap, emptyString);
@@ -160,8 +167,10 @@ void VersionListView::paintInfoLabel(QPaintEvent* event) const
     }
 
     painter.setBrush(QBrush(background));
-    painter.setPen(foreground);
-    painter.drawRoundedRect(wrapRect, 5.0, 5.0);
+    if (material) painter.setPen(Qt::NoPen);
+    else painter.setPen(foreground);
+    const qreal radius = material ? 16.0 : 5.0;
+    painter.drawRoundedRect(wrapRect, radius, radius);
 
     painter.setPen(foreground);
     painter.setFont(font);

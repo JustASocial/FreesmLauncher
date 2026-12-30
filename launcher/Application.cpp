@@ -507,6 +507,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             if (m_instanceIdToLaunch.isEmpty()) {
                 ApplicationMessage activate;
                 activate.command = "activate";
+                if (!m_instanceIdToShowWindowOf.isEmpty()) {
+                    activate.command = "edit";
+                    activate.args["id"] = m_instanceIdToShowWindowOf;
+                }
                 sentMessage = m_peerInstance->sendMessage(activate.serialize(), timeout);
 
                 if (!m_urlsToImport.isEmpty()) {
@@ -1548,7 +1552,10 @@ void Application::messageReceived(const QByteArray& message)
         }
     }
 
-    if (command == "activate") {
+    if (command == "edit") {
+        if (auto* inst = instances()->getInstanceById(received.args["id"]))
+            showInstanceWindow(inst);
+    } else if (command == "activate") {
         showMainWindow();
     } else if (command == "import") {
         QString url = received.args["url"];

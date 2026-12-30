@@ -21,7 +21,7 @@ public:
     QString id() const override;
     QString displayName() const override;
     QIcon icon() const override;
-    bool busy() const { return bool(m_lock); }
+    bool busy() const { return bool(m_lock) && !m_cli.arguments().contains("search"); }
     void openedImpl() override;
     bool apply() override;
 private:
@@ -41,6 +41,7 @@ private:
     MinecraftInstance* m_instance;
     QString m_game, m_build, m_tag;
     QProcess m_cli;
+    QProcess m_reader;
     QQueue<QStringList> m_commands;
     std::unique_ptr<QLockFile> m_lock;
     QLineEdit* m_search;

@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QToolButton>
 #include <QStyleHints>
 #include <QVariantAnimation>
 
@@ -15,7 +16,7 @@ class PressLayer final : public QWidget {
     QPixmap image;
     QVariantAnimation motion;
 public:
-    PressLayer(QPushButton* button, QPointF point) : QWidget(button), origin(point), image(button->grab()) {
+    PressLayer(QAbstractButton* button, QPointF point) : QWidget(button), origin(point), image(button->grab()) {
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setGeometry(button->rect());
         motion.setDuration(350);
@@ -58,7 +59,8 @@ public:
     bool eventFilter(QObject* object, QEvent* e) override {
         if (e->type()!=QEvent::MouseButtonPress || !qApp->property("materialMotion").toBool() ||
             !QApplication::isEffectEnabled(Qt::UI_AnimateMenu)) return false;
-        auto* button = qobject_cast<QPushButton*>(object);
+        auto* button = qobject_cast<QAbstractButton*>(object);
+        if (!qobject_cast<QPushButton*>(button) && !qobject_cast<QToolButton*>(button)) return false;
         auto* mouse = static_cast<QMouseEvent*>(e);
         if (button && button->isEnabled() && mouse->button()==Qt::LeftButton)
             new PressLayer(button,mouse->position());
@@ -104,6 +106,9 @@ QPalette MaterialTheme::colorScheme()
     p.setColor(QPalette::ToolTipBase,low);
     p.setColor(QPalette::PlaceholderText,muted);
     p.setColor(QPalette::Highlight,container);
+    p.setColor(QPalette::Dark,dark ? QColor("#788699") : QColor("#63738a"));
+    p.setColor(QPalette::Mid,dark ? QColor("#5e6671") : QColor("#8b9bb1"));
+    p.setColor(QPalette::Light,dark ? QColor("#8e9bac") : QColor("#c7d4e4"));
     return fadeInactive(p,fadeAmount(),surface);
 }
 
@@ -112,13 +117,51 @@ QString MaterialTheme::appStyleSheet()
     return QString(R"(
         QWidget {font-family:"Roboto Flex","Segoe UI";font-size:14px;}
         QDialog, QMainWindow {background:palette(window);}
-        QToolBar,QMenuBar,QStatusBar {border:none; padding:4px; background:palette(base);}
+        QToolBar,QMenuBar,QStatusBar {border:none; padding:4px; background:palette(window);color:palette(window-text);}
+        QToolBar {spacing:4px;}
+        QToolBar#mainToolBar {padding:8px;spacing:6px;}
+        QToolBar#instanceToolBar {background:palette(base);border-radius:20px;padding:8px;spacing:3px;margin:6px;}
+        QToolBar::separator {background:transparent;width:4px;height:4px;}
+        QMenuBar::item {border-radius:12px;padding:4px 10px;}
+        QMenuBar::item:selected, QMenuBar::item:pressed {background:palette(highlight);color:palette(highlighted-text);}
+        QMenuBar::item:disabled, QMenu::item:disabled {color:palette(placeholder-text);}
+        QToolTip {color:palette(tool-tip-text);background:palette(tool-tip-base);padding:6px;border:1px solid %4;}
+        QStatusBar::item {border:none;}
+        QToolBar#newsToolBar QToolButton {background:transparent;color:palette(button-text);}
+        QToolBar#newsToolBar QToolButton:hover {background:palette(button);}
+        QToolBar#instanceToolBar QToolButton {background:transparent;padding:5px 10px;border-radius:14px;}
+        QToolBar#instanceToolBar QToolButton:hover {background:%1;}
+        QToolBar#instanceToolBar QToolButton#actionLaunchInstanceButton:enabled {background:palette(highlight);color:palette(highlighted-text);font-weight:650;}
+        QToolBar#instanceToolBar QToolButton#actionLaunchInstanceButton:pressed {background:%2;color:%3;}
+        QToolBar#instanceToolBar QToolButton#changeIconButton {padding:4px;}
+        QToolBar#mainToolBar QToolButton {padding:8px 11px;border-radius:16px;}
+        QToolButton::menu-button {border:0;background:transparent;width:15px;}
+        QToolButton[popupMode="1"] {padding-right:18px;}
+        #nameLabel {color:palette(window-text);font-weight:600;}
+        #nameLabel QTextEdit {background:transparent;color:palette(window-text);border:none;padding:0;margin:0;}
+        QToolBar#mainToolBar QToolButton#qt_toolbar_ext_button {padding:0 2px;min-width:16px;}
+        QToolBar#instanceToolBar QToolButton:disabled {background:transparent;color:palette(placeholder-text);}
+        QTabWidget::pane {border:1px solid %4;border-radius:16px;padding:4px;}
+        QDialogButtonBox QPushButton {min-width:60px;}
+        QSplitter::handle {background:transparent;}
+        QCheckBox,QRadioButton {spacing:8px;}
+        QRadioButton::indicator {width:14px;height:14px;border:2px solid palette(mid);border-radius:9px;}
+        QRadioButton::indicator:checked {background:%2;border:4px solid palette(button);width:10px;height:10px;}
+        QRadioButton::indicator:disabled {background:palette(base);border-color:%4;}
+        QCheckBox::indicator:unchecked {width:14px;height:14px;border:2px solid palette(mid);border-radius:5px;}
+        QCheckBox::indicator:checked {width:18px;height:18px;image:url(:/icons/multimc/scalable/material-check.svg);border:none;}
+        QCheckBox::indicator:disabled {border-color:%4;}
+        QScrollBar:vertical {width:12px;border:0;background:transparent;margin:2px;}
+        QScrollBar::handle:vertical {min-height:32px;background:%4; border-radius:4px;margin:2px;}
+        QScrollBar::handle:vertical:hover {background:%2;}
+        QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
+        QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
         QPushButton, QToolButton {background:palette(button);color:palette(button-text);border:1px solid transparent;
             padding:7px 14px; border-radius:16px; font-weight:550;}
         QToolButton {padding:6px;border-radius:12px;}
         QPushButton:hover,QToolButton:hover {background:%1;}
         QPushButton:focus,QToolButton:focus,QLineEdit:focus,QComboBox:focus {border:1px solid %2;}
-        QPushButton:default {background:%2;color:%3;}
+        QPushButton:default:enabled {background:%2;color:%3;}
         QPushButton:pressed,QPushButton:checked,QToolButton:pressed,QToolButton:checked {background:palette(highlight);
             color:palette(highlighted-text);border-radius:11px;}
         QPushButton:disabled,QToolButton:disabled {background:palette(base);color:palette(placeholder-text);}
@@ -126,9 +169,14 @@ QString MaterialTheme::appStyleSheet()
         QComboBox QLineEdit,QSpinBox QLineEdit,QDoubleSpinBox QLineEdit {border:none;padding:0;}
         QTreeView,QListView,QTableView,QTextEdit,QPlainTextEdit {background:palette(base);border:1px solid %4;
             border-radius:16px;padding:6px;outline:none;selection-background-color:palette(highlight);}
-        QTreeView::item,QListView::item {padding:3px;border-radius:8px;}
-        QTreeView::item:selected,QListView::item:selected {background:palette(highlight);}
-        QTabBar::tab,QMenu::item {padding:8px 14px;border-radius:16px;margin:2px;}
+        QTreeView::item {padding:3px 6px;border-radius:0;}
+        QListView::item {padding:4px;border-radius:12px;}
+        QTreeView::item:selected,QListView::item:selected {background:palette(highlight);color:palette(highlighted-text);}
+        QAbstractItemView {selection-color:palette(highlighted-text);}
+        QTreeView::item:!selected:hover,QListView::item:!selected:hover {background:palette(button);}
+        QTabBar::tab {padding:7px 12px;border-radius:16px;margin:2px;color:palette(window-text);}
+        QMenu::item {padding:7px 30px 7px 32px;border-radius:15px;margin:1px;color:palette(window-text);}
+        QMenu::separator {height:1px;margin:4px 12px;background:%4;}
         QTabBar::tab:selected,QMenu::item:selected {background:palette(highlight);color:palette(highlighted-text);}
         QTabBar::tab:!selected:hover {background:palette(button);}
         QHeaderView::section {padding:7px;border:0;background:palette(base);color:%2;}

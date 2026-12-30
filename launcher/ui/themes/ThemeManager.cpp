@@ -33,6 +33,7 @@
 #include "ui/themes/FreesmLightTheme.h"
 #include "ui/themes/FreesmTheme.h"
 #include "ui/themes/MaterialTheme.h"
+#include "ui/instanceview/InstanceView.h"
 #include "ui/themes/GruvboxTheme.h"
 #include "ui/themes/SystemTheme.h"
 
@@ -277,8 +278,25 @@ void ThemeManager::setApplicationTheme(const QString& name, bool initial)
     if (themeIter != m_themes.end()) {
         auto& theme = themeIter->second;
         themeDebugLog() << "applying theme" << theme->name();
-        qApp->setProperty("materialMotion", name.startsWith("material-you-"));
+        const bool wasMaterial = qApp->property("materialMotion").toBool();
+        const bool material = name.startsWith("material-you-");
+        qApp->setProperty("materialMotion", material);
+        if (material || wasMaterial) {
+            auto icons = APPLICATION->settings()->get("IconTheme").toString();
+            if (material && (icons == "fluent" || icons == "fluent_dark"))
+                icons = name.endsWith("-light") ? "fluent" : "fluent_dark";
+            if (!icons.isEmpty()) setIconTheme(icons);
+        }
         theme->apply(initial);
+        if (!initial && wasMaterial != material) {
+            for (auto* widget : QApplication::allWidgets()) {
+                auto* view = qobject_cast<InstanceView*>(widget);
+                if (view && view->model()) {
+                    view->updateGeometries();
+                    view->viewport()->update();
+                }
+            }
+        }
         setTitlebarColorOfAllWindowsOnMac(qApp->palette().window().color());
 
         m_logColors = theme->logColorScheme();

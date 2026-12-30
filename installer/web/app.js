@@ -10,12 +10,12 @@ const strings={
 };
 let lang=navigator.language.startsWith('ru')?'ru':'en', step=0, pct=0;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-const dark=matchMedia('(prefers-color-scheme: dark)');
+
 function palette(value){
  document.body.dataset.mode=value?'dark':'light';
- $('theme').textContent=value?'\ue3b6':'\ue3b5';
+ $('theme').textContent=value?'\ue518':'\ue51c';
 }
-palette(dark.matches);
+palette(true);
 $('theme').onclick=()=>palette(document.body.dataset.mode!=='dark');
 $('language').onclick=()=>{ lang=lang==='ru'?'en':'ru'; render(); };
 function progress(){

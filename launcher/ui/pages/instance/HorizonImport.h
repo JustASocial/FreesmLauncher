@@ -7,6 +7,7 @@ class MinecraftInstance;
 class HorizonImport : public QWidget {
 public:
     HorizonImport(MinecraftInstance* instance, QString kind, bool curse);
+    std::function<void(QString)> findPort;
     bool busy() const { return working; }
     static bool setEnabled(const QString&, const QString&, bool);
 private:
@@ -16,6 +17,7 @@ private:
     void install();
     void convert(QString path);
     void translator(QString jar);
+    void finishPort(const QString& dest, const QJsonObject& report);
     void done(const QString& message);
     void start();
     MinecraftInstance* instance;

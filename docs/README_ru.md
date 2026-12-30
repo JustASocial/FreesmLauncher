@@ -38,9 +38,9 @@
 
 В Rust-сборках «Изменить» показывает установленные моды, текстуры и шейдеры. Нажмите «Скачать» и откройте третью вкладку Horizon. В ней есть поиск по полному индексу и фильтры по типу проекта. Совместимость и контрольные суммы проверяет Horizon. Датапаки устанавливаются в выбранный мир, модпаки создают отдельный профиль Horizon CLI.
 
-Вкладки Modrinth и CurseForge позволяют выбрать файл. Для CurseForge требуется API-ключ в настройках. Можно добавить файл с диска. Для JAR запускается проверка horizon-port-pack. Частичный перенос требует подтверждения. Код Java и зависимости автоматически не переводятся. Для экспорта Fabric в Rust укажите horizon-port.jar из отдельно установленного [Horizon Translator](https://github.com/merenotnoonereal/Horizon-Translator). Проверяйте PORTING.md. Формат .hnmod не загружается современными клиентами Horizon.
+Вкладки Modrinth и CurseForge позволяют выбрать файл. Для CurseForge требуется API-ключ в настройках. Можно добавить файл с диска. Для JAR запускается проверка horizon-port-pack. Для совместимого содержимого Rust-модуль создаёт .hmod и заново читает архив через библиотеку Horizon. Частичный перенос требует подтверждения. Из отчёта доступен поиск порта по ID. Код Java и зависимости автоматически не переводятся. Для экспорта Fabric в Rust укажите horizon-port.jar из отдельно установленного [Horizon Translator](https://github.com/merenotnoonereal/Horizon-Translator). Проверяйте PORTING.md. Формат .hnmod не загружается современными клиентами Horizon.
 
-В настройках внешнего вида доступны светлая и тёмная темы Material You. Русский и английский выбираются по системе с возможностью ручной смены. Установщик для Windows x64 требует WebView2, проверяет SHA-256 архива и при обновлении сохраняет UserData. Перед обновлением закройте лаунчер.
+Новая установка открывает штатный интерфейс Freesm Dark. В «Параметры → Внешний вид» выберите «Material You · Тёмная» или «Material You · Светлая». Все команды, панели и диалоги остаются в одном окне Freesm. Русский и английский выбираются по системе с возможностью ручной смены. Установщик для Windows x64 требует WebView2, проверяет SHA-256 архива и при обновлении сохраняет UserData. Перед обновлением закройте лаунчер.
 
 Контентные моды и WebAssembly загружаются напрямую. После изменения набора нативных модов нажмите «Собрать Native». Horizon загрузит SDK и инструменты Rust. Моды и скрипты сборки запускаются с правами вашего пользователя. Разрешайте сборку только доверенным проектам. После успешной сборки используется клиент SDK с локальным сервисом Ely.by. Чтобы вернуть клиент со скинами, нажмите «Обычный клиент». Java-моды устанавливайте в отдельные сборки Java.
 
@@ -48,7 +48,7 @@
 
 После установки Freesm в папку сборки выполните в PowerShell `scripts/Install-Horizon.ps1 -LauncherDirectory <папка-сборки>`. Скрипт загрузит Horizon Launcher 0.2.162 и Elyhorizon 1.1.1, сверит SHA-256 и распакует программы в папку runtime. Ссылки ниже ведут на исходный FreesmLauncher.
 
-Для переноса JAR соберите `cargo build --locked --release -p horizon-port-pack-cli` из [Horizon](https://github.com/horizon-rust/horizon/tree/de1eaaee2cee4d66398e30b943aa5566715c198d) и положите `horizon-port-pack.exe` в `runtime/`. Сборка установщика из чистой папки без личных данных (Rust GNU x64, MinGW, Python 3.10+) — `installer/Build-Setup.ps1 -Staging <HorizonPreview> -Output <dist>`.
+Для переноса JAR соберите `cargo build --locked --release -p horizon-port-pack-cli` из [Horizon](https://github.com/horizon-rust/horizon/tree/de1eaaee2cee4d66398e30b943aa5566715c198d) и положите `horizon-port-pack.exe` в `runtime/`. Соберите инструменты по [инструкции](../translator/README.md). Сборка установщика из чистой папки без личных данных (Rust GNU x64, MinGW, Python 3.10+) — `installer/Build-Setup.ps1 -Staging <HorizonPreview> -Output <dist>`.
 
 ## Скриншоты
 

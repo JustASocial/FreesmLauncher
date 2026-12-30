@@ -265,7 +265,19 @@ void HorizonImport::convert(QString path)
     if (!temp->isValid()) return done(temp->errorString());
     auto* proc = new QProcess(this);
     auto dest = temp->filePath("result");
-    status->setText(hzText("Checking and porting content…", "Проверка и перенос содержимого…"));
+    const auto runtime = QCoreApplication::applicationDirPath()+"/runtime";
+    const auto base = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)+"/Freesm-Build/Translator/";
+    const auto java = base + "runtime/bin/java.exe";
+    const auto jar = base + "app/horizon-port.jar";
+    auto matches = [](const QString& path,const QByteArray& expected) {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly) || f.size()>2*1024*1024) return false;
+        return QCryptographicHash::hash(f.readAll(),QCryptographicHash::Sha256).toHex()==expected;
+    };
+    const bool modern = matches(jar,"1c1e5b942bcdc6013bbc469bf5d502546b4c1009d1b9e157afdb1da392cbd344")
+        && matches(java,"f3d26e4f17c45da613a4676b5b0c6a387bf36d990be0835d60a177234b2f28ba");
+    status->setText((modern ? "Horizon Translator · " : "Horizon · ") + hzText("Checking and porting content…", "Проверка и перенос содержимого…"));
+    QTimer::singleShot(340000,proc,[proc]{if (proc->state()!=QProcess::NotRunning) proc->kill();});
     connect(proc,&QProcess::errorOccurred,this,[this,proc](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) { proc->deleteLater(); done(proc->errorString()); }
     });
@@ -279,28 +291,71 @@ void HorizonImport::convert(QString path)
         auto id = report["mod_id"].toString();
         auto verdict = report["verdict"].toString();
         auto summary = report["summary"].toString();
-        if (verdict != "works" && verdict != "partly") {
-            if (report["loader"] == "fabric" && QMessageBox::question(this, "Horizon Translator",
-                summary + hzText("\nExport a Fabric source port with Translator?", "\nЭкспортировать исходный код через Translator?"))==QMessageBox::Yes)
-                return translator(path);
-            return done(hzText("Not installed. ", "Не установлено. ") + summary);
+        if (verdict != "works") {
+            QStringList details;
+            for (const auto& section : {"ports","skipped","depends","embedded_modules"}) {
+                const auto entries = report.value(section).toArray();
+                for (auto line : entries) details << line.toString();
+            }
+            const bool partial = verdict == "partly";
+            QMessageBox box(QMessageBox::Information,"Horizon Translator",summary,QMessageBox::Cancel,this);
+            box.setTextFormat(Qt::PlainText);
+            box.setInformativeText(partial ? hzText("Only supported content will work.","Будет работать только часть мода.")
+                                           : hzText("No compatible content to install.","Совместимого содержимого для установки нет."));
+            if (!details.isEmpty()) box.setDetailedText(details.join("\n"));
+            auto* accept = partial ? box.addButton(hzText("Install content","Установить контент"),QMessageBox::AcceptRole) : nullptr;
+            auto* search = !id.isEmpty() && findPort ? box.addButton(hzText("Search Horizon","Найти в Horizon"),QMessageBox::ActionRole) : nullptr;
+            auto* source = report["loader"]=="fabric" && report["embedded_modules"].toArray().isEmpty()
+                ? box.addButton(hzText("Export Rust","Экспорт Rust"),QMessageBox::ActionRole) : nullptr;
+            box.setDefaultButton(QMessageBox::Cancel);
+            box.exec();
+            if (source && box.clickedButton()==source) return translator(path);
+            if (search && box.clickedButton()==search) {
+                done(hzText("Check the project author before installing.","Перед установкой проверьте автора проекта."));
+                return findPort(id);
+            }
+            if (!accept || box.clickedButton()!=accept) return done(hzText("Not installed.","Не установлено."));
         }
-        if (verdict == "partly" && QMessageBox::question(this, "Horizon",
-            summary + hzText("\nOnly part of this mod will work. Install?", "\nБудет работать только часть мода. Установить?"),
-            QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)
-            return done(hzText("Cancelled", "Отменено"));
-        auto target = game + "/horizon-mods/" + id;
-        if (!QRegularExpression("^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$").match(id).hasMatch() || instance->isRunning() ||
-            !QFileInfo::exists(dest + "/carry/horizon-mod.toml") || QFileInfo::exists(target + ".hmod") ||
-            !QDir().mkpath(game + "/horizon-mods") || !QDir().rename(dest + "/carry",target))
-            return done(hzText("Unable to install. Check for duplicate IDs.", "Установка не удалась. Проверьте, нет ли такого же ID."));
-        if (!setEnabled(game,id,true)) {
-            QDir().rename(target,dest + "/carry");
-            return done(hzText("Could not enable the mod.", "Не удалось включить мод."));
-        }
-        done(hzText("Installed · ", "Установлено · ") + id + "\n" + summary);
+        if (!QRegularExpression("^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$").match(id).hasMatch() || !QFileInfo::exists(dest+"/carry/horizon-mod.toml"))
+            return done(hzText("Invalid package manifest.","Неверный манифест пакета."));
+        if (report.contains("sha256")) return finishPort(dest,report);
+        auto* pack = new QProcess(this);
+        QTimer::singleShot(150000,pack,[pack]{if(pack->state()!=QProcess::NotRunning)pack->kill();});
+        connect(pack,&QProcess::errorOccurred,this,[this,pack](QProcess::ProcessError e) {
+            if(e==QProcess::FailedToStart){pack->deleteLater();done(pack->errorString());}
+        });
+        connect(pack,&QProcess::finished,this,[this,pack,dest,report](int code,QProcess::ExitStatus exit) {
+            pack->deleteLater();
+            if(code || exit!=QProcess::NormalExit)
+                return done(hzText("Package validation failed. ","Ошибка проверки пакета. ")+QString::fromUtf8(pack->readAllStandardError()).right(320));
+            finishPort(dest,report);
+        });
+        pack->start(QCoreApplication::applicationDirPath()+"/runtime/horizon-pack-content.exe",
+                    {dest+"/carry",dest+"/"+id+".hmod",id});
     });
-    proc->start(QCoreApplication::applicationDirPath()+"/runtime/horizon-port-pack.exe",{"check",path,dest});
+    if (modern) proc->start(java,{"-Xmx512m","-jar",jar,"modern",path,dest,runtime});
+    else proc->start(runtime+"/horizon-port-pack.exe",{"check",path,dest});
+}
+
+void HorizonImport::finishPort(const QString& dest,const QJsonObject& report)
+{
+    const auto id=report["mod_id"].toString();
+    const auto target=game+"/horizon-mods/"+id;
+    const auto source=dest+"/"+id+".hmod";
+    if(report.contains("sha256")){
+        QFile f(source);
+        QCryptographicHash sha(QCryptographicHash::Sha256);
+        if(!f.open(QIODevice::ReadOnly) || !sha.addData(&f) || sha.result().toHex()!=report["sha256"].toString().toLatin1())
+            return done(hzText("Checksum mismatch","Контрольная сумма не совпадает"));
+    }
+    if(instance->isRunning() || QFileInfo::exists(target) || QFileInfo::exists(game+"/horizon-native-mods/"+id+".hmod")
+        || !QDir().mkpath(game+"/horizon-mods") || !QFile::rename(source,target+".hmod"))
+        return done(hzText("Close the game and check for duplicate IDs.","Закройте игру и проверьте, нет ли мода с таким же ID."));
+    if(!setEnabled(game,id,true)){
+        QFile::rename(target+".hmod",source);
+        return done(hzText("Could not enable the mod.","Не удалось включить мод."));
+    }
+    done(hzText("Installed · ","Установлено · ")+id+".hmod\n"+report["summary"].toString());
 }
 
 void HorizonImport::translator(QString jar)

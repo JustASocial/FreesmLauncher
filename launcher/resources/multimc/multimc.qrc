@@ -1,6 +1,7 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
     <qresource prefix="/icons/multimc">
+        <file>scalable/material-check.svg</file>
         <file>index.theme</file>
 
         <!-- REDDIT logo icon, needs reddit license! -->

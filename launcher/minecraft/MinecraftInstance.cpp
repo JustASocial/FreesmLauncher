@@ -1136,7 +1136,10 @@ QString MinecraftInstance::getStatusbarDescription()
         traits.append(tr("broken"));
     }
 
+    const auto horizon = m_settings->get("HorizonBuild").toString();
     QString mcVersion = m_components->getComponentVersion("net.minecraft");
+    if (mcVersion.isEmpty() && !horizon.isEmpty())
+        mcVersion = Horizon::version(horizon);
     if (mcVersion.isEmpty()) {
         // Load component info if needed
         if (auto res = m_components->reload(Net::Mode::Offline); !res) {
@@ -1146,7 +1149,6 @@ QString MinecraftInstance::getStatusbarDescription()
     }
 
     QString description;
-    const auto horizon = m_settings->get("HorizonBuild").toString();
     if (!horizon.isEmpty())
         description += "Horizon · Rust · " + (horizon.startsWith("nightly-") ? horizon.mid(8) : horizon.left(10)) + "  /  ";
     description.append(tr("Minecraft %1").arg(mcVersion));
