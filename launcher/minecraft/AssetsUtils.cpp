@@ -45,6 +45,11 @@
 #include "Json.h"
 
 #include "AssetsUtils.h"
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QRegularExpression>
+#include <QSet>
+#include <QCryptographicHash>
 #include "FileSystem.h"
 #include "net/ApiRequest.h"
 #include "net/ChecksumValidator.h"
@@ -128,32 +133,19 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path, AssetsInd
         index.mapToResources = mapToResources.toBool(false);
     }
 
-    QJsonValue objects = root.value("objects");
-    QVariantMap map = objects.toVariant().toMap();
-
-    for (QVariantMap::const_iterator iter = map.begin(); iter != map.end(); ++iter) {
-        // qDebug() << iter.key();
-
-        const auto& variant = iter.value();
-        auto nestedObjects = variant.toMap();
-
+    if (!root.value("objects").isObject())
+        return false;
+    const auto objects = root.value("objects").toObject();
+    static const QRegularExpression hashPattern("^[0-9a-f]{40}\\z");
+    for (auto it = objects.constBegin(); it != objects.constEnd(); ++it) {
+        const auto values = it.value().toObject();
         AssetObject object;
-
-        for (auto nestedIter = nestedObjects.begin(); nestedIter != nestedObjects.end(); ++nestedIter) {
-            // qDebug() << nested_iter.key() << nested_iter.value().toString();
-            const auto& key = nestedIter.key();
-            const auto& value = nestedIter.value();
-
-            if (key == "hash") {
-                object.hash = value.toString();
-            } else if (key == "size") {
-                object.size = value.toLongLong();
-            }
-        }
-
-        index.objects.insert(iter.key(), object);
+        object.hash = values.value("hash").toString().toLower();
+        object.size = values.value("size").toInteger(-1);
+        if (!hashPattern.match(object.hash).hasMatch() || object.size < 0)
+            return false;
+        index.objects.insert(index.objects.constEnd(), it.key(), object);
     }
-
     return true;
 }
 
@@ -296,10 +288,92 @@ QString AssetObject::getRelPath() const
     return hash.left(2) + "/" + hash;
 }
 
+QStringList AssetsIndex::sharedCaches()
+{
+    QStringList roots;
+#ifdef Q_OS_WIN
+    const auto base = qEnvironmentVariable("APPDATA");
+    if (!base.isEmpty())
+        roots << base + "/FreesmLauncher" << base + "/.minecraft" << base + "/PrismLauncher";
+#else
+    const auto base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    roots << base + "/FreesmLauncher" << base + "/PrismLauncher" << QDir::homePath() + "/.minecraft";
+#endif
+    QStringList caches;
+    const auto own = QFileInfo("assets/objects").canonicalFilePath();
+    for (const auto& root : roots) {
+        auto dir = QFileInfo(root + "/assets/objects").canonicalFilePath();
+        if (!dir.isEmpty() && dir != own && !caches.contains(dir))
+            caches << dir;
+    }
+    return caches;
+}
+
+static bool importVerifiedAsset(const AssetObject& item, const QStringList& caches, const std::atomic_bool& stop)
+{
+    const auto rel = item.getRelPath();
+    for (const auto& root : caches) {
+        QFile src(root + "/" + rel);
+        if (!src.open(QIODevice::ReadOnly) || src.size() != item.size)
+            continue;
+        QSaveFile dst(item.getLocalPath());
+        if (!QDir().mkpath("assets/objects/" + rel.left(2)) || !dst.open(QIODevice::WriteOnly))
+            return false;
+        QCryptographicHash digest(QCryptographicHash::Sha1);
+        qint64 count = 0;
+        while (!src.atEnd() && !stop) {
+            const auto part = src.read(256 * 1024);
+            count += part.size();
+            if (part.isEmpty() || count > item.size || dst.write(part) != part.size())
+                return false;
+            digest.addData(part);
+        }
+        if (!stop && count == item.size && digest.result().toHex() == item.hash.toLatin1() && dst.commit())
+            return true;
+    }
+    return false;
+}
+
+int AssetsIndex::prepareDownloads(const QStringList& caches, const std::atomic_bool& stop)
+{
+    int reused = 0;
+    QSet<QString> seen;
+    seen.reserve(objects.size());
+    // Enumerate each hash bucket once on Windows instead of opening thousands of files.
+    QHash<QString, qint64> present;
+    const bool bulk = objects.size() >= 1024;
+    if (bulk) {
+        present.reserve(objects.size());
+        for (int i = 0; i < 256 && !stop; ++i) {
+            const auto prefix = QString::number(i, 16).rightJustified(2, '0');
+            for (const auto& entry : QDirListing("assets/objects/" + prefix, QDirListing::IteratorFlag::FilesOnly)) {
+                const auto name = entry.fileName();
+                if (name.size() == 40 && name.startsWith(prefix))
+                    present.insert(name, entry.size());
+            }
+        }
+    }
+    for (auto it = objects.begin(); it != objects.end() && !stop;) {
+        const auto& item = it.value();
+        const QFileInfo target(item.getLocalPath());
+        bool skip = seen.contains(item.hash) || (bulk ? present.value(item.hash, -1) == item.size : (target.isFile() && target.size() == item.size));
+        if (!skip && !caches.isEmpty() && importVerifiedAsset(item, caches, stop)) {
+            ++reused;
+            skip = true;
+        }
+        seen.insert(item.hash);
+        if (skip)
+            it = objects.erase(it);
+        else
+            ++it;
+    }
+    return reused;
+}
+
 NetJob::Ptr AssetsIndex::getDownloadJob() const
 {
     auto job = makeShared<NetJob>(QObject::tr("Assets for %1").arg(id), APPLICATION->network());
-    for (auto& object : objects.values()) {
+    for (const auto& object : objects) {
         auto dl = object.getDownloadAction();
         if (dl) {
             job->addNetAction(dl);

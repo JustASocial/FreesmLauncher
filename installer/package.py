@@ -25,7 +25,7 @@ for path in files:
         if rel.parts[1]=='translations' and path.name in {'mmc_ru.qm','index_v2.json'}: continue
         if rel.parts[1:4]==('horizon','official','versions'): continue
         raise ValueError(f'Unexpected user file {rel}')
-name = 'Freesm-Horizon-MD3-x64'
+name = 'Freesm-Horizon-x64'
 archive = out / (name+'.zip')
 with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=2) as z:
     for path in files:
@@ -45,4 +45,4 @@ with setup.open('wb') as dest,bootstrap.open('rb') as app,archive.open('rb') as 
     shutil.copyfileobj(app,dest)
     shutil.copyfileobj(payload,dest)
     dest.write(struct.pack('<Q32s8s',archive.stat().st_size,checksum,b'FHZSET01'))
-(out/'MD3-SHA256.txt').write_text(''.join(f'{digest(f).hex()}  {f.name}\n' for f in [setup,archive]), encoding='ascii')
+(out/'Horizon-SHA256.txt').write_text(''.join(f'{digest(f).hex()}  {f.name}\n' for f in [setup,archive]), encoding='ascii')

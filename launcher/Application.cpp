@@ -167,6 +167,9 @@
 #endif
 #else
 #include "updater/PrismExternalUpdater.h"
+#ifdef Q_OS_WIN
+#include "updater/HorizonUpdater.h"
+#endif
 #endif
 
 #if defined Q_OS_WIN32
@@ -715,7 +718,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("MenuBarInsteadOfToolBar", false);
 
         m_settings->registerSetting("NumberOfConcurrentTasks", 10);
-        m_settings->registerSetting("NumberOfConcurrentDownloads", 6);
+        m_settings->registerSetting("NumberOfConcurrentDownloads", 16);
+        m_settings->registerSetting("HorizonAutoUpdate", true);
+        m_settings->registerSetting("HorizonLastCheck", 0LL);
+        m_settings->registerSetting("HorizonUpdateInterval", 21600);
         m_settings->registerSetting("NetworkRetryLimit", 2);
         m_settings->registerSetting("RequestTimeout", 15);
 
@@ -1404,6 +1410,12 @@ bool Application::updaterEnabled()
 #if defined(Q_OS_MACOS)
     return BuildConfig.UPDATER_ENABLED;
 #else
+#ifdef Q_OS_WIN
+    if (QFileInfo(QCoreApplication::applicationDirPath() + "/.freesm-horizon").isFile())
+        return true;
+    if (QFileInfo(QCoreApplication::applicationDirPath() + "/runtime/horizon-launcher.exe").isFile())
+        return false;
+#endif
     return BuildConfig.UPDATER_ENABLED && QFileInfo(FS::PathCombine(m_rootPath, updaterBinaryName())).isFile();
 #endif
 }
@@ -1499,7 +1511,12 @@ void Application::performMainStartupAction()
         m_updater.reset(new MacSparkleUpdater());
 #endif
 #else
-        m_updater.reset(new PrismExternalUpdater(m_mainWindow, m_rootPath, m_dataPath));
+#ifdef Q_OS_WIN
+        if (QFileInfo(QCoreApplication::applicationDirPath() + "/.freesm-horizon").isFile())
+            m_updater.reset(new HorizonUpdater(m_mainWindow));
+        else
+#endif
+            m_updater.reset(new PrismExternalUpdater(m_mainWindow, m_rootPath, m_dataPath));
 #endif
         qDebug() << "<> Updater started.";
     }

@@ -1,4 +1,7 @@
 #include "AssetUpdateTask.h"
+#include <QtConcurrent/QtConcurrentRun>
+#include <QFutureWatcher>
+#include "minecraft/launch/HorizonLanguage.h"
 
 #include "BuildConfig.h"
 #include "launch/LaunchStep.h"
@@ -71,6 +74,27 @@ void AssetUpdateTask::assetIndexFinished()
         return;
     }
 
+    downloadJob.reset();
+    setStatus(hzText("Checking local Minecraft resources…", "Проверка локальных ресурсов Minecraft…"));
+    m_cancel = std::make_shared<std::atomic_bool>(false);
+    auto* watcher = new QFutureWatcher<AssetsIndex>(this);
+    connect(watcher, &QFutureWatcher<AssetsIndex>::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        const bool cancelled = *m_cancel;
+        m_cancel.reset();
+        if (cancelled)
+            return emitAborted();
+        downloadMissing(watcher->result());
+    });
+    watcher->setFuture(QtConcurrent::run([index = std::move(index), stop = m_cancel]() mutable {
+        const auto reused = index.prepareDownloads(AssetsIndex::sharedCaches(), *stop);
+        qInfo() << "Reused verified Minecraft assets:" << reused << "CDN requests:" << index.objects.size();
+        return std::move(index);
+    }));
+}
+
+void AssetUpdateTask::downloadMissing(const AssetsIndex& index)
+{
     auto job = index.getDownloadJob();
     if (job) {
         QString resourceURL = resourceUrl();
@@ -104,6 +128,10 @@ void AssetUpdateTask::assetsFailed(QString reason)
 
 bool AssetUpdateTask::abort()
 {
+    if (m_cancel) {
+        *m_cancel = true;
+        return true;
+    }
     if (downloadJob) {
         return downloadJob->abort();
     } else {

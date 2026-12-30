@@ -1,0 +1,155 @@
+diff --git a/mod-converter/src/horizonport/Main.java b/mod-converter/src/horizonport/Main.java
+index 19f7cc9..5e66bf7 100644
+--- a/mod-converter/src/horizonport/Main.java
++++ b/mod-converter/src/horizonport/Main.java
+@@ -26,0 +27 @@ public final class Main {
++        if (cmd.equals("modern")) return ModernPort.convert(args);
+@@ -149,0 +151 @@ public final class Main {
++                ModernPort.preflight(jar);
+@@ -256,0 +259,3 @@ public final class Main {
++                modern <mod.jar> <new output folder> <runtime>
++                    Package supported content as a checked .hmod and write check.json / PORTING.md.
++
+diff --git a/mod-converter/src/horizonport/ModernPort.java b/mod-converter/src/horizonport/ModernPort.java
+new file mode 100644
+index 0000000..c7c8bc3
+--- /dev/null
++++ b/mod-converter/src/horizonport/ModernPort.java
+@@ -0,0 +1,131 @@
++package horizonport;
++
++import java.io.*;
++import java.util.*;
++import java.util.concurrent.TimeUnit;
++import java.util.zip.*;
++import java.nio.file.*;
++import java.security.*;
++import java.nio.charset.StandardCharsets;
++
++/** Produce modern Horizon content packages without loading or running any mod classes. */
++public final class ModernPort {
++    private static final long MIB = 1024L * 1024;
++    private static final int TIMEOUT = 150;
++    private static final String LIMIT = "Input exceeds the supported archive size";
++    private record Inventory(int classes,List<String> nested) {}
++
++    private static Inventory inventory(Path jar) throws IOException {
++        if (!Files.isRegularFile(jar) || Files.size(jar)>256*MIB) throw new IOException(LIMIT);
++        int classes=0;
++        var nested=new ArrayList<String>();
++        var paths=new HashSet<String>();
++        long total=0;
++        try (ZipFile file=new ZipFile(jar.toFile())) {
++            if (file.size()>65000 || file.size()==0) throw new IOException("Invalid entry count");
++            for (var entries=file.entries();entries.hasMoreElements();) {
++                var e=entries.nextElement();
++                String name=e.getName();
++                if (name.startsWith("/") || name.contains("\\") || name.contains(":") ||
++                    Arrays.asList(name.split("/")).contains("..") || !paths.add(name))
++                    throw new IOException("Unsafe or duplicate JAR entry");
++                if (e.getSize()<0 || e.getSize()>128*MIB || (total+=e.getSize())>768*MIB)
++                    throw new IOException(LIMIT);
++                if (name.endsWith(".jar")) nested.add(name);
++                if (name.endsWith(".class")) classes++;
++                if (name.equals("fabric.mod.json")) {
++                    if (e.getSize()>MIB) throw new IOException("Oversized Fabric manifest");
++                    try(var in=file.getInputStream(e)){
++                        var meta=Json.map(Json.parse(new String(in.readNBytes((int)MIB),StandardCharsets.UTF_8)));
++                        if (!(meta.get("id") instanceof String id) || !id.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"))
++                            throw new IOException("Invalid Fabric id");
++                    }
++                }
++            }
++        }
++        return new Inventory(classes,nested);
++    }
++
++    static void preflight(Path jar) throws IOException {
++        var inv=inventory(jar);
++        if (!inv.nested.isEmpty() && inv.classes==0)
++            throw new IOException("Container JAR: "+inv.nested.size()+" embedded modules. Use modern for a compatibility report.");
++    }
++
++    private static void run(Path exe,Path log,String... args) throws Exception {
++        List<String> cmd=new ArrayList<>();
++        cmd.add(exe.toAbsolutePath().toString());
++        cmd.addAll(List.of(args));
++        Process process=new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start();
++        try {
++            if (!process.waitFor(TIMEOUT,TimeUnit.SECONDS)) throw new IOException("Conversion timed out");
++            if (process.exitValue()!=0) {
++                try(var in=Files.newInputStream(log)){
++                    throw new IOException(exe.getFileName()+": "+new String(in.readNBytes(2048),StandardCharsets.UTF_8));
++                }
++            }
++        } finally {
++            if (process.isAlive()) { process.destroyForcibly(); process.waitFor(5,TimeUnit.SECONDS); }
++        }
++    }
++
++    private static String hash(Path path) throws Exception {
++        MessageDigest sha=MessageDigest.getInstance("SHA-256");
++        try (var in=new DigestInputStream(Files.newInputStream(path),sha)){in.transferTo(OutputStream.nullOutputStream());}
++        return HexFormat.of().formatHex(sha.digest());
++    }
++
++    static int convert(String[] args) throws Exception {
++        if(args.length!=4) throw new IllegalArgumentException("modern <mod.jar> <new output folder> <runtime>");
++        Path jar=Path.of(args[1]).toAbsolutePath(), out=Path.of(args[2]).toAbsolutePath();
++        Path runtime=Path.of(args[3]).toAbsolutePath();
++        if (Files.exists(out,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Output folder already exists");
++        var inv=inventory(jar);
++        String inputHash=hash(jar);
++        Files.createDirectories(out.getParent());
++        Path stage=Files.createTempDirectory(out.getParent(),".modern-");
++        try {
++            run(runtime.resolve("horizon-port-pack.exe"),stage.resolve("convert.log"),"check",jar.toString(),stage.toString());
++            if (!inputHash.equals(hash(jar))) throw new IOException("Input was modified during conversion");
++            var report=new LinkedHashMap<>(Json.map(Json.parse(Files.readString(stage.resolve("check.json")))));
++            var id=Json.str(report.get("mod_id"));
++            var verdict=Json.str(report.get("verdict"));
++            if (verdict==null || !Set.of("works","partly","no").contains(verdict)) throw new IOException("Bad verdict");
++            report.put("input_sha256",inputHash);
++            report.put("embedded_modules",inv.nested);
++            report.put("class_count",inv.classes);
++            report.put("format","content");
++            var warnings=new ArrayList<Object>(Json.list(report.get("skipped")));
++            if (!inv.nested.isEmpty()) warnings.add(inv.nested.size()+" embedded Java modules were not converted.");
++            if (!Json.list(report.get("depends")).isEmpty()) warnings.add("Check required dependencies before enabling.");
++            if ("works".equals(verdict) && !warnings.isEmpty()) verdict="partly";
++            if (!"no".equals(verdict)) {
++                if (id==null || !id.matches("[a-z0-9_][a-z0-9_.-]{0,95}")) throw new IOException("Invalid generated mod id");
++                Path archive=stage.resolve(id+".hmod");
++                run(runtime.resolve("horizon-pack-content.exe"),stage.resolve("verify.log"),
++                    stage.resolve("carry").toString(),archive.toString(),id);
++                report.put("package",archive.getFileName().toString());
++                report.put("sha256",hash(archive));
++            }
++            report.put("skipped",warnings);
++            report.put("verdict",verdict);
++            if(!inv.nested.isEmpty()) report.put("summary",inv.nested.size()+" embedded modules omitted. "+report.get("summary"));
++            Files.writeString(stage.resolve("check.json"),Json.write(report));
++            StringBuilder details=new StringBuilder("# Horizon · "+id+"\n\n"+verdict+"\n\n"+report.get("summary")+"\n");
++            for(String section:List.of("ports","skipped","depends","embedded_modules")){
++                details.append("\n## ").append(section).append("\n\n");
++                for(var line:Json.list(report.get(section))) details.append("- ").append(line).append('\n');
++            }
++            Files.writeString(stage.resolve("PORTING.md"),details);
++            Files.move(stage,out);
++            System.out.println(Json.write(report));
++            return 0;
++        } finally {
++            if (Files.exists(stage)) {
++                try (var tree=Files.walk(stage)) {
++                    for (Path path:tree.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
++                }
++            }
++        }
++    }
++}
+diff --git a/mod-converter/src/horizonport/NativePackage.java b/mod-converter/src/horizonport/NativePackage.java
+index 76e0410..8a67b67 100644
+--- a/mod-converter/src/horizonport/NativePackage.java
++++ b/mod-converter/src/horizonport/NativePackage.java
+@@ -145,0 +146 @@ final class NativePackage {
++                if (n.endsWith(".jar")) return List.of("Embedded Java modules remain untranslated.");

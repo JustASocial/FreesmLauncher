@@ -22,6 +22,7 @@ on:
 
 jobs:
   config:
+    if: github.repository != 'JustASocial/FreesmLauncher'
     uses: ./.github/workflows/config.yml
 
   build-and-cache:

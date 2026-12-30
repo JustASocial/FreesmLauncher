@@ -38,6 +38,9 @@
  */
 
 #include "Request.h"
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+#include <QHttp1Configuration>
+#endif
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -140,6 +143,15 @@ void Request::executeTask()
 
     m_reply.reset();
     QNetworkRequest request(m_url);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    // Keep login, API and third-party hosts at their normal connection limits.
+    const auto host = m_url.host();
+    if (host == "resources.download.minecraft.net" || host == "libraries.minecraft.net" || host == "piston-data.mojang.com") {
+        auto config = request.http1Configuration();
+        config.setNumberOfConnectionsPerHost(qBound(1, APPLICATION->settings()->get("NumberOfConcurrentDownloads").toInt(), 16));
+        request.setHttp1Configuration(config);
+    }
+#endif
     auto result = m_sink->init(request);
     if (!result) {
         emitFailed(result.error());

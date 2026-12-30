@@ -86,8 +86,8 @@ HorizonPage::HorizonPage(NewInstanceDialog* dialog) : m_dialog(dialog)
     m_status = new QLabel;
     m_status->setWordWrap(true);
     layout->addWidget(m_status);
-    auto* help = new QLabel(local("Use your own Java Edition game files. Sign in with Ely.by or Microsoft. Choose Elyhorizon 1.1.1 for native Ely.by skins. Install Horizon mods under Edit → Mods.",
-        "Нужны файлы вашей копии Java Edition. Вход через Ely.by или Microsoft. Для скинов Ely.by выбирайте Elyhorizon 1.1.1. Моды доступны в разделе «Изменить → Моды»."));
+    auto* help = new QLabel(local("Use your own Java Edition game files. Sign in with Ely.by or Microsoft. Ely.by skins work on 26.3 and 26.4.1. Install Horizon mods under Edit → Mods.",
+        "Нужны файлы вашей копии Java Edition. Вход через Ely.by или Microsoft. Скины Ely.by доступны на 26.3 и 26.4.1. Моды доступны в разделе «Изменить → Моды»."));
     help->setWordWrap(true);
     help->setMargin(8);
     layout->addWidget(help);
@@ -191,6 +191,7 @@ void HorizonPage::populate(const QByteArray& response)
             return;
         builds.insert(build);
         const auto label = tag == "nightly-2026-12-20-c666da0" ? QString("Elyhorizon 1.1.1") :
+                           tag == "nightly-2026-12-29-fbf1ec3" ? QString("Horizon + Ely.by · 26.4.1") :
                            tag.isEmpty() ? build.left(10) : tag.mid(8);
         auto* item = new QTreeWidgetItem(m_list, {label, mc.isEmpty() ? versions.value(tag, "—") : mc,
             mc.isEmpty() ? local("Available", "Доступна") : local("Installed", "Установлена")});

@@ -55,6 +55,8 @@
 #include "ui/themes/ITheme.h"
 #include "ui/themes/ThemeManager.h"
 #include "updater/ExternalUpdater.h"
+#include "minecraft/launch/HorizonLanguage.h"
+#include "updater/HorizonUpdater.h"
 
 #include <QApplication>
 #include <QProcess>
@@ -80,6 +82,13 @@ LauncherPage::LauncherPage(QWidget* parent) : QWidget(parent), ui(new Ui::Launch
     loadSettings();
 
     ui->updateSettingsBox->setHidden(!APPLICATION->updater());
+#ifdef Q_OS_WIN
+    if (dynamic_cast<HorizonUpdater*>(APPLICATION->updater())) {
+        ui->updateSettingsBox->setTitle(hzText("Freesm Horizon updates", "Обновления Freesm Horizon"));
+        ui->autoUpdateCheckBox->setText(hzText("Download automatically and install on exit",
+                                             "Скачивать автоматически и устанавливать при выходе"));
+    }
+#endif
 }
 
 LauncherPage::~LauncherPage()

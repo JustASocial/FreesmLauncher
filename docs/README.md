@@ -31,8 +31,12 @@ Windows x64 builds add **Horizon · Rust** next to **Minecraft · Java**. Use yo
 
 1. Select an Ely.by or Microsoft profile. Ely.by no longer requires a second account.
 2. Open **Add Instance → Horizon · Rust**. The official catalog shows the game version and build ID. Choose an installed build or download one. Keep its folder when moving instances because old nightlies expire.
-3. Choose **Elyhorizon 1.1.1** for native Ely.by identity and skins on 26.3. It combines the [Elyhorizon client](https://github.com/kkerneldev/Elyhorizon/releases/tag/elyhorizon-v1.1.1) with matching 26.3 resources. Other builds use a per-game loopback service for Ely.by joins without native Ely.by skin support. The server must support Ely.by. Microsoft Realms and signed chat require Microsoft.
+3. Ely.by supports Elyhorizon 1.1.1 on 26.3 and Freesm-managed skins on Horizon 26.4.1. On 26.4.1 a local service gives the client a temporary ticket and loads the classic/slim skin from the public profile. The server must support Ely.by. Microsoft Realms and signed chat require Microsoft.
 4. Launch normally. The first run uses Java 25 to prepare resources. The game runs in Rust. Back up worlds before switching builds.
+
+[Download the Windows x64 build](https://github.com/JustASocial/FreesmLauncher/releases/latest). Use Setup for automatic updates. In launcher settings you can disable checks or change the interval. The verified fork update installs on exit. Allow extraction to finish before reopening. The installer preserves UserData and backs up the old installation. Upstream merge conflicts require manual review.
+
+The default download limit is now 16 for Mojang hosts. Existing settings remain in effect. Missing assets can be reused from FreesmLauncher, PrismLauncher and Minecraft caches after SHA-1 verification. See [Ely.by and Translator changes](../integrations/README.md).
 
 ### Horizon mods
 

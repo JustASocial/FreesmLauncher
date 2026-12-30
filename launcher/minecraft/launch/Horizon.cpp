@@ -1,6 +1,7 @@
 #include "minecraft/launch/HorizonLanguage.h"
 #include "Horizon.h"
 #include "ElySession.h"
+#include "ElyTextures.h"
 #include "Application.h"
 #include "FileSystem.h"
 #include "launch/LaunchTask.h"
@@ -136,6 +137,15 @@ void HorizonLaunch::executeTask()
     const auto version = Horizon::version(m_build);
     if (version.isEmpty() || version != m_parent->instance()->getVersionString())
         return emitFailed(hzText("Missing or incompatible Horizon build. Install the matching build under Add Instance → Horizon.", "Сборка Horizon отсутствует или несовместима. Установите нужную версию через «Добавить сборку → Horizon»."));
+    if (m_session->account_type == "elyby") {
+        m_textures = new ElyTextures(this);
+        m_textures->fetch(QString(m_session->uuid).remove('-').toLower(), [this] {
+            if (m_waitingForSkin && !m_cancelled) {
+                m_waitingForSkin = false;
+                runStage(Play);
+            }
+        });
+    }
     runStage(Check);
 }
 
@@ -214,11 +224,19 @@ void HorizonLaunch::runStage(Stage stage)
     }
     const bool useElyClient = m_session->account_type == "elyby" && nativeTag.isEmpty() &&
                               Horizon::baseTag(m_build) == "nightly-2026-12-20-c666da0";
+    const auto ely264 = QCoreApplication::applicationDirPath() + "/runtime/ely-26.4.1/horizon-client.exe";
+    const bool nativeEly264 = m_session->account_type == "elyby" && nativeTag.isEmpty() &&
+        Horizon::baseTag(m_build) == "nightly-2026-12-29-fbf1ec3" && QFileInfo::exists(ely264);
+    if (m_textures)
+        m_textures->apply(env);
     if (useElyClient) {
         executable = QCoreApplication::applicationDirPath() + "/runtime/ely/horizon-client.exe";
         env.insert("HORIZON_AUTH_PROVIDER", "elyby");
         emit logLine("Elyhorizon 1.1.1 / Minecraft 26.3", MessageLevel::Launcher);
     } else if (m_session->account_type == "elyby") {
+        if (nativeEly264)
+            executable = ely264;
+        emit logLine(hzText("Ely.by profile and skins", "Профиль и скины Ely.by") + " / Minecraft " + Horizon::version(m_build), MessageLevel::Launcher);
         auto* bridge = new ElySession(uuid, token, this);
         if (!bridge->listen(QHostAddress::LocalHost))
             return emitFailed(bridge->errorString());
@@ -226,7 +244,7 @@ void HorizonLaunch::runStage(Stage stage)
         token = bridge->ticket();
     }
     QJsonObject session{{"name", m_session->player_name}, {"uuid", uuid}, {"access_token", token}};
-    if (useElyClient)
+    if (useElyClient || nativeEly264)
         session.insert("user_type", "elyby");
     QStringList args{ "--resources", resources, "--game-dir", game, "--home", game, "--session-stdin" };
     const int width = instance->settings()->get("MinecraftWinWidth").toInt();
@@ -252,6 +270,10 @@ void HorizonLaunch::proceed()
 {
     if (m_ready) {
         m_ready = false;
+        if (m_textures && m_textures->pending()) {
+            m_waitingForSkin = true;
+            return;
+        }
         runStage(Play);
     }
 }

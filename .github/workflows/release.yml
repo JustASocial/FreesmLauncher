@@ -9,6 +9,7 @@ permissions: {}
 
 jobs:
   config:
+    if: github.repository != 'JustASocial/FreesmLauncher'
     uses: ./.github/workflows/config.yml
 
   build_release:

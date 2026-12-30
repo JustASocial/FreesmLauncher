@@ -42,5 +42,7 @@ private:
     QString m_root;
     Stage m_stage = Check;
     bool m_cancelled = false;
+    class ElyTextures* m_textures = nullptr;
+    bool m_waitingForSkin = false;
     bool m_ready = false;
 };

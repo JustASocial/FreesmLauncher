@@ -1,0 +1,145 @@
+name: Freesm Horizon stable updates
+on:
+  schedule:
+    - cron: '27 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: horizon-stable
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    if: github.repository == 'JustASocial/FreesmLauncher'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      previous: ${{ steps.version.outputs.previous }}
+      digest: ${{ steps.version.outputs.digest }}
+    steps:
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api repos/FreesmTeam/FreesmLauncher/releases/latest --jq .tag_name)
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$previous" =~ ^horizon-v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          base=${previous#horizon-v}
+          base=${base%.*}
+          if [[ "$base" == "$tag" || "$(printf '%s\n' "$base" "$tag" | sort -V | tail -1)" != "$tag" ]]; then
+            echo "Already tracking $base"
+            exit 0
+          fi
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$previous" --jq '.assets[] | select(.name=="Freesm-Horizon-x64-Setup.exe") | .digest')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: compare
+    if: needs.compare.outputs.tag != ''
+    runs-on: windows-latest
+    timeout-minutes: 100
+    env:
+      TAG: ${{ needs.compare.outputs.tag }}
+      PREVIOUS: ${{ needs.compare.outputs.previous }}
+      DIGEST: ${{ needs.compare.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - name: Integrate the stable upstream release
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.autocrlf false
+          git fetch https://github.com/FreesmTeam/FreesmLauncher.git "refs/tags/$TAG:refs/tags/$TAG"
+          git merge --no-edit --no-ff "$TAG"
+          git submodule update --init --recursive
+          git diff --exit-code "$GITHUB_SHA" HEAD -- .github/workflows installer integrations
+          python -c "from pathlib import Path; p=Path('launcher/updater/HorizonUpdater.cpp'); s=p.read_text(); assert s.count('$PREVIOUS')==1; p.write_text(s.replace('$PREVIOUS','horizon-v$TAG.1'))"
+          git add launcher/updater/HorizonUpdater.cpp
+          git commit -m "Track Freesm $TAG in Horizon"
+          git bundle create "$RUNNER_TEMP/update.bundle" HEAD "^$GITHUB_SHA"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: git
+          pacboy: >-
+            toolchain:p cmake:p extra-cmake-modules:p ninja:p qt6-base:p qt6-svg:p
+            qt6-imageformats:p quazip-qt6:p qt6-5compat:p qt6-networkauth:p cmark:p
+      - name: Build full Windows launcher
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          export PATH="$(cygpath -u "$JAVA_HOME")/bin:$PATH"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_INSTALL_PREFIX="$PWD/HorizonPreview" -DBUILD_TESTING=OFF -DENABLE_LTO=OFF -DLauncher_ENABLE_JAVA_DOWNLOADER=ON -DLauncher_QT_VERSION_MAJOR=6
+          cmake --build build --parallel 3
+          cmake --install build --strip
+      - name: Package and test the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          gh release download $env:PREVIOUS --pattern "Freesm-Horizon-x64-Setup.exe" --repo "$env:GITHUB_REPOSITORY"
+          python -X utf8 installer/rebase_payload.py Freesm-Horizon-x64-Setup.exe $env:DIGEST HorizonPreview bootstrap.exe
+          python -X utf8 installer/package.py HorizonPreview bootstrap.exe dist
+          $setup = (Resolve-Path dist/Freesm-Horizon-x64-Setup.exe).Path
+          $test = Join-Path $env:RUNNER_TEMP 'test-horizon'
+          foreach ($n in 1,2) {
+            $p = Start-Process $setup -WindowStyle Hidden -ArgumentList "--extract `"$test`"" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw 'installation failed' }
+            if ($n -eq 1) { Set-Content "$test/UserData/update-check" 'keep' }
+          }
+          if ((Get-Content "$test/UserData/update-check") -ne 'keep') { throw 'user data lost' }
+          $app = Start-Process "$test/freesmlauncher.exe" -WindowStyle Hidden -ArgumentList '--alive' -WorkingDirectory $test -PassThru
+          if (!$app.WaitForExit(15000)) { $null = $app.CloseMainWindow() }
+          if (!(Test-Path "$test/UserData/live.check")) { throw 'launcher did not start' }
+          Copy-Item "$env:RUNNER_TEMP/update.bundle" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horizon-release
+          path: dist/
+          retention-days: 2
+
+  publish:
+    needs: [compare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.compare.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: horizon-release
+          path: dist
+      - name: Publish only a tested fast-forward
+        run: |
+          set -euo pipefail
+          git bundle verify dist/update.bundle
+          git fetch dist/update.bundle HEAD
+          git merge --ff-only FETCH_HEAD
+          git diff --exit-code "$GITHUB_SHA" HEAD -- .github/workflows installer integrations
+          (cd dist && sha256sum -c Horizon-SHA256.txt)
+          git push origin "HEAD:$GITHUB_REF"
+          gh release create "horizon-v$TAG.1" --target "$(git rev-parse HEAD)" --title "Freesm Horizon $TAG.1" --notes "Updated to Freesm $TAG with Horizon, Ely.by and Material You." dist/Freesm-Horizon-x64-Setup.exe dist/Freesm-Horizon-x64.zip dist/Horizon-SHA256.txt

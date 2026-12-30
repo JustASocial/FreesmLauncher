@@ -51,7 +51,7 @@ void ElySession::handle(QTcpSocket* socket)
     auto request = lines.takeFirst().trimmed();
     if (request == "GET /discovery HTTP/1.1") {
         socket->setProperty("answered", true);
-        return respond(socket, 200, QString(R"({"discovery":{"session":{"endpoints":{"join":{"uri":"http://127.0.0.1:%1/join"}}}}})")
+        return respond(socket, 200, QString(R"({"discovery":{"session":{"endpoints":{"join":{"uri":"http://127.0.0.1:%1/join"},"getProfileById":{"uri":"https://authserver.ely.by/session/profile/{profileId}"}}},"profiles":{"endpoints":{"getByName":{"uri":"https://authserver.ely.by/api/users/profiles/minecraft/{name}"},"getTexture":{"validUris":["https://ely.by/storage/","http://ely.by/storage/","https://textures.ely.by/","http://textures.ely.by/","https://skinsystem.ely.by/","http://skinsystem.ely.by/","https://textures.minecraft.net/texture/","http://textures.minecraft.net/texture/"]}}}}})")
                                     .arg(serverPort()).toUtf8());
     }
     if (request != "POST /join HTTP/1.1")

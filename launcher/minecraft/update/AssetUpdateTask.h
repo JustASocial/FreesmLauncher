@@ -1,5 +1,7 @@
 #pragma once
 #include "net/NetJob.h"
+#include <atomic>
+#include <memory>
 #include "tasks/Task.h"
 class MinecraftInstance;
 
@@ -25,6 +27,8 @@ class AssetUpdateTask : public Task {
     bool abort() override;
 
    private:
+    void downloadMissing(const struct AssetsIndex& index);
+    std::shared_ptr<std::atomic_bool> m_cancel;
     MinecraftInstance* m_inst;
     NetJob::Ptr downloadJob;
 };

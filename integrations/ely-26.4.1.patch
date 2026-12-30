@@ -1,0 +1,142 @@
+diff --git a/crates/horizon-client-render/src/auth.rs b/crates/horizon-client-render/src/auth.rs
+index f45b328b..eaed0bf7 100644
+--- a/crates/horizon-client-render/src/auth.rs
++++ b/crates/horizon-client-render/src/auth.rs
+@@ -20,6 +20,7 @@ pub struct AuthSession {
+     pub name: String,
+     pub uuid: u128,
+     pub xuid: Option<String>,
++    ely: bool,
+     access_token: String,
+ }
+ impl std::fmt::Debug for AuthSession {
+@@ -47,6 +48,7 @@ impl AuthSession {
+             name: name.to_owned(),
+             uuid,
+             xuid: None,
++            ely: false,
+             access_token: access_token.to_owned(),
+         }
+     }
+@@ -69,13 +71,14 @@ impl AuthSession {
+         let access_token = field("access_token")
+             .filter(|t| !t.is_empty())
+             .ok_or("the session has no access token")?;
+-        if field("user_type").is_some_and(|t| t != "msa") {
++        if field("user_type").is_some_and(|t| t != "msa" && t != "elyby") {
+             return Err("the session is not a Microsoft account session".into());
+         }
+         Ok(Self {
+             name: name.to_owned(),
+             uuid,
+             xuid: field("xuid").map(str::to_owned),
++            ely: field("user_type") == Some("elyby"),
+             access_token: access_token.to_owned(),
+         })
+     }
+@@ -391,6 +394,9 @@ pub fn endpoint(doc: &serde_json::Value, service: &str, name: &str) -> Option<St
+ /// to no actions, as vanilla does. Blocks: call it off the main thread.
+ pub fn fetch_account_status(session: &AuthSession) -> crate::ban_notice::AccountStatus {
+     use crate::ban_notice::{AccountStatus, parse_profile_actions, parse_properties};
++    if session.ely {
++        return AccountStatus::default();
++    }
+     let Ok(doc) = discovery() else {
+         return AccountStatus::default();
+     };
+@@ -464,6 +470,10 @@ fn join_server_once(session: &AuthSession, server_hash: &str) -> Result<(), Join
+     drop(WARMING.lock().unwrap_or_else(|e| e.into_inner()));
+     let doc = discovery()?;
+     let url = endpoint(&doc, "session", "join").ok_or(JoinError::Unavailable)?;
++    // Freesm holds the access token. The Ely client receives a short-lived loopback ticket.
++    if session.ely && !url.starts_with("http://127.0.0.1:") {
++        return Err(JoinError::Unavailable);
++    }
+     match agent()
+         .post(&url)
+         .set("Content-Type", "application/json; charset=utf-8")
+@@ -586,6 +596,9 @@ pub fn parse_certificates(body: &str) -> Option<ChatKeyPair> {
+ /// UserApiService.getKeyPair: the certificates endpoint, POSTed with the
+ /// access token.
+ pub fn fetch_chat_keys(session: &AuthSession) -> Result<ChatKeyPair, JoinError> {
++    if session.ely {
++        return Err(JoinError::Unavailable);
++    }
+     let doc = discovery()?;
+     let url = endpoint(&doc, "player", "getCertificates").ok_or(JoinError::Unavailable)?;
+     let body = match agent()
+@@ -634,6 +647,9 @@ pub fn prepare_chat_keys(now: bool) {
+ 
+ /// Prepare keys for this player, independently of the other local accounts.
+ pub fn prepare_chat_keys_for(session: Arc<AuthSession>, now: bool) {
++    if session.ely {
++        return;
++    }
+     let uuid = session.uuid;
+     let mut accounts = CHAT_KEYS.lock().unwrap();
+     let keys = accounts.entry(uuid).or_default();
+@@ -697,12 +713,64 @@ pub fn set_chat_keys_for(uuid: u128, pair: Option<Arc<ChatKeyPair>>) {
+     }
+ }
+ 
++// Elyhorizon 26.4.1. Only a public profile UUID goes to the skin service.
++fn ely_textures(id: u128) -> Option<crate::skins::Textures> {
++    use std::io::Read;
++    let response = agent()
++        .get(&format!(
++            "https://authserver.ely.by/session/profile/{id:032x}"
++        ))
++        .call()
++        .ok()?;
++    if response.status() != 200 {
++        return None;
++    }
++    let body: serde_json::Value =
++        serde_json::from_reader(response.into_reader().take(262144)).ok()?;
++    if parse_uuid(body.get("id")?.as_str()?)? != id {
++        return None;
++    }
++    let encoded = body
++        .get("properties")?
++        .as_array()?
++        .iter()
++        .find(|p| p.get("name").and_then(|n| n.as_str()) == Some("textures"))?
++        .get("value")?
++        .as_str()?;
++    let mut textures = crate::skins::unpack(
++        encoded,
++        crate::skins::Signature::Unsigned,
++        &[
++            "https://ely.by/storage/",
++            "http://ely.by/storage/",
++            "https://textures.ely.by/",
++            "http://textures.ely.by/",
++            "https://skinsystem.ely.by/",
++            "http://skinsystem.ely.by/",
++            "https://textures.minecraft.net/texture/",
++            "http://textures.minecraft.net/texture/",
++        ],
++    );
++    for url in [&mut textures.skin, &mut textures.cape]
++        .into_iter()
++        .flatten()
++    {
++        if let Some(tail) = url.strip_prefix("http://") {
++            *url = format!("https://{tail}");
++        }
++    }
++    Some(textures)
++}
++
+ const MINECRAFT_PROFILE: &str = "https://api.minecraftservices.com/minecraft/profile";
+ 
+ /// The signed-in account's active skin and cape from `GET /minecraft/profile`.
+ /// Single-player and integrated servers often send no `textures` property, or
+ /// one without the equipped cape; the client asks the profile endpoint once.
+ pub fn own_textures(session: &AuthSession) -> Option<crate::skins::Textures> {
++    if session.ely {
++        return ely_textures(session.uuid);
++    }
+     let response = agent()
+         .get(MINECRAFT_PROFILE)
+         .set("Authorization", &format!("Bearer {}", session.access_token))

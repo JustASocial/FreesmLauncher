@@ -180,6 +180,8 @@ set(MAC_UPDATE_SOURCES
 set(PRISM_UPDATE_SOURCES
     updater/PrismExternalUpdater.h
     updater/PrismExternalUpdater.cpp
+    updater/HorizonUpdater.cpp
+    updater/HorizonUpdater.h
 )
 
 # Backend for the news bar... there's usually no news.
@@ -280,6 +282,7 @@ set(MINECRAFT_SOURCES
     minecraft/launch/ExtractNatives.h
     minecraft/launch/Horizon.cpp
     minecraft/launch/ElySession.cpp
+    minecraft/launch/ElyTextures.cpp
     ui/pages/modplatform/HorizonPage.cpp
     ui/pages/instance/HorizonMods.cpp
     ui/pages/instance/HorizonImport.cpp
@@ -1388,6 +1391,9 @@ if(APPLE)
 endif()
 
 add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
+if(FREESM_ASSET_QA)
+    target_sources(${Launcher_Name} PRIVATE asset_qa.cpp)
+endif()
 if(FREESM_THEME_QA)
     target_sources(${Launcher_Name} PRIVATE theme_qa.cpp)
 endif()

@@ -17,6 +17,7 @@
 
 #include <QMap>
 #include <QString>
+#include <atomic>
 #include "net/NetJob.h"
 #include "net/Request.h"
 
@@ -27,10 +28,13 @@ struct AssetObject {
     Net::Request::Ptr getDownloadAction() const;
 
     QString hash;
-    qint64 size;
+    qint64 size = 0;
 };
 
 struct AssetsIndex {
+    // Called on a worker thread. Keep only the unique objects still needed from the CDN.
+    int prepareDownloads(const QStringList& caches, const std::atomic_bool& stop);
+    static QStringList sharedCaches();
     NetJob::Ptr getDownloadJob() const;
 
     QString id;
