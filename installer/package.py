@@ -4,6 +4,15 @@ from pathlib import Path
 
 root, bootstrap, out = map(Path, sys.argv[1:])
 out.mkdir(exist_ok=True, parents=True)
+versions = root / 'UserData/horizon/official/versions'
+bundled = [d for d in versions.glob('nightly-*') if d.is_dir()]
+if not bundled:
+    raise ValueError('No bundled Horizon clients')
+for folder in bundled:
+    for name in ('horizon-client.exe', 'horizon-prepare.exe', 'research-lock.json'):
+        required = folder / name
+        if not required.is_file() or required.stat().st_size == 0:
+            raise ValueError(f'Incomplete Horizon install: {required.relative_to(root)}')
 files = sorted(p for p in root.rglob('*') if p.is_file() and not p.name.endswith('.exe.lock'))
 for path in files:
     rel = path.relative_to(root)
