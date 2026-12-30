@@ -36,13 +36,19 @@ Windows x64 builds add **Horizon · Rust** next to **Minecraft · Java**. Use yo
 
 ### Horizon mods
 
-**Edit → Horizon · Mods** reads the full registry and supports search, install, enable, disable and removal. Horizon checks compatibility and package integrity during installation. A listed project may have no release for your exact build.
+In Rust instances **Edit** shows installed mods, resource packs and shaders. Choose **Download → Horizon** for the full registry with search and type filters. Horizon verifies compatibility and checksums. Data packs target a selected world. Modpacks create a separate Horizon CLI profile.
+
+Choose a file on Modrinth or CurseForge (API key required for CurseForge), or import a local file. JAR imports use horizon-port-pack and ask before installing a partial port. Java logic and dependencies are not automatically translated. For Fabric source export, select horizon-port.jar from a separate [Horizon Translator](https://github.com/merenotnoonereal/Horizon-Translator) installation. Read PORTING.md. Modern Horizon clients cannot load legacy .hnmod output.
+
+Settings → Appearance includes light and dark Material You themes. Russian or English is selected from your system and can be changed manually. The Windows x64 installer requires WebView2 and checks the archive SHA-256. Close the launcher before upgrading. An upgrade retains UserData.
 
 Content and WebAssembly mods load directly. After changing native mods choose **Build native mods**. Horizon downloads the SDK and toolchain. Native code and build scripts run with your Windows permissions. Only approve trusted sources. A successful build uses the SDK client with the Ely.by bridge. Choose **Base client** to switch back. Keep Java mods in separate Java instances.
 
 ### Windows packaging
 
 After installing Freesm to a staging directory run `scripts/Install-Horizon.ps1 -LauncherDirectory <staging-directory>` in PowerShell. It verifies SHA-256 for Horizon launcher 0.2.162 and Elyhorizon 1.1.1 before unpacking them into `runtime/`. The links below refer to upstream FreesmLauncher.
+
+For JAR import build `cargo build --locked --release -p horizon-port-pack-cli` from [Horizon](https://github.com/horizon-rust/horizon/tree/de1eaaee2cee4d66398e30b943aa5566715c198d) and copy `horizon-port-pack.exe` to `runtime/`. Build the installer from a clean staging folder without personal data (Rust GNU x64, MinGW, Python 3.10+) — `installer/Build-Setup.ps1 -Staging <HorizonPreview> -Output <dist>`.
 
 ## Screenshots
 

@@ -1,3 +1,4 @@
+#include "minecraft/launch/HorizonLanguage.h"
 #include "Horizon.h"
 #include "ElySession.h"
 #include "Application.h"
@@ -98,8 +99,8 @@ void HorizonProfile::executeTask()
 {
     if (m_session->launchMode != LaunchMode::Normal || m_session->access_token.isEmpty() ||
         (m_session->account_type != "msa" && m_session->account_type != "elyby"))
-        return emitFailed(tr("Horizon requires an online Microsoft or Ely.by profile."));
-    emit logLine(tr("Horizon profile: %1").arg(m_session->account_type == "elyby" ? "Ely.by" : "Microsoft"), MessageLevel::Launcher);
+        return emitFailed(hzText("Horizon requires an online Microsoft or Ely.by profile.", "Для Horizon нужен онлайн-профиль Microsoft или Ely.by."));
+    emit logLine(hzText("Horizon profile: %1", "Профиль Horizon · %1").arg(m_session->account_type == "elyby" ? "Ely.by" : "Microsoft"), MessageLevel::Launcher);
     emitSucceeded();
 }
 
@@ -122,7 +123,7 @@ HorizonLaunch::HorizonLaunch(LaunchTask* parent, AuthSessionPtr session, Minecra
         if (m_stage == Check && code == 1 && exit == QProcess::NormalExit)
             return runStage(Prepare);
         if (exit != QProcess::NormalExit || code != 0)
-            return emitFailed(tr("Horizon exited with code %1. See the instance log.").arg(code));
+            return emitFailed(hzText("Horizon exited with code %1. See the instance log.", "Horizon завершился с кодом %1. Подробности в журнале сборки.").arg(code));
         if (m_stage == Play)
             return emitSucceeded();
         m_ready = true;
@@ -134,7 +135,7 @@ void HorizonLaunch::executeTask()
 {
     const auto version = Horizon::version(m_build);
     if (version.isEmpty() || version != m_parent->instance()->getVersionString())
-        return emitFailed(tr("Missing or incompatible Horizon build. Install the matching build under Add Instance → Horizon."));
+        return emitFailed(hzText("Missing or incompatible Horizon build. Install the matching build under Add Instance → Horizon.", "Сборка Horizon отсутствует или несовместима. Установите нужную версию через «Добавить сборку → Horizon»."));
     runStage(Check);
 }
 
@@ -180,8 +181,8 @@ void HorizonLaunch::runStage(Stage stage)
             env.insert("PATH", java.absolutePath() + QDir::listSeparator() + env.value("PATH"));
             args << "--prepare" << "--complete" << "--prism-dir" << QDir::currentPath()
                  << "--java-home" << home << "--progress" << "json";
-            emit logLine(tr("Preparing Horizon resources. The first run may take several minutes."), MessageLevel::Launcher);
-            auto* dialog = new QProgressDialog(tr("Preparing Horizon…"), tr("Cancel"), 0, 100, QApplication::activeWindow());
+            emit logLine(hzText("Preparing Horizon resources. The first run may take several minutes.", "Подготовка ресурсов Horizon. Первый запуск может занять несколько минут."), MessageLevel::Launcher);
+            auto* dialog = new QProgressDialog(hzText("Preparing Horizon…", "Подготовка Horizon…"), hzText("Cancel", "Отмена"), 0, 100, QApplication::activeWindow());
             dialog->setWindowTitle("Horizon");
             dialog->setAutoClose(false);
             dialog->setAutoReset(false);
@@ -201,14 +202,14 @@ void HorizonLaunch::runStage(Stage stage)
     const auto uuid = QString(m_session->uuid).remove('-').toLower();
     static const QRegularExpression profileId("^[a-f0-9]{32}\\z");
     if (!profileId.match(uuid).hasMatch())
-        return emitFailed(tr("Invalid Minecraft profile ID."));
+        return emitFailed(hzText("Invalid Minecraft profile ID.", "Некорректный ID профиля Minecraft."));
     QString token = m_session->access_token;
     auto executable = m_root + "/horizon-client.exe";
     const auto nativeTag = Horizon::nativeVersion(game, m_build);
     if (!nativeTag.isEmpty()) {
         auto folder = Horizon::managerHome() + "/versions/" + nativeTag;
         if (!QFileInfo::exists(folder + "/native-mods.json"))
-            return emitFailed(tr("Native Horizon build missing. Rebuild it on the Mods page."));
+            return emitFailed(hzText("Native Horizon build missing. Rebuild it on the Mods page.", "Отсутствует сборка Native. Пересоберите её на странице модов."));
         executable = folder + "/horizon-client.exe";
     }
     const bool useElyClient = m_session->account_type == "elyby" && nativeTag.isEmpty() &&

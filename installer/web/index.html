@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freesm Horizon</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<body><nav aria-label="Setup">
+<div class="steps"><div class="step"><span class="symbol">&#xe2c7;</span><span data-t="folder"></span></div>
+<div class="step"><span class="symbol">&#xe2c4;</span><span data-t="install"></span></div>
+<div class="step"><span class="symbol">&#xe86c;</span><span data-t="ready"></span></div></div>
+<div class="tools"><button id="theme" class="symbol">&#xe3b5;</button><button id="language"></button></div></nav>
+<main><header><span id="eyebrow">FreesmLauncher · Horizon</span><span id="counter"></span></header>
+<section><h1 id="title"></h1><p id="desc"></p>
+<div id="location"><label for="path" data-t="path"></label><div class="input"><input id="path" spellcheck="false"><button class="symbol" id="browse">&#xe2c8;</button></div></div>
+<div id="meter" hidden><progress max="100" value="0"></progress><p id="percent"></p></div>
+<div id="summary" hidden></div></section>
+<footer><span id="message" role="status"></span><button id="action"><span id="actionText"></span><span class="symbol">&#xe5c8;</span></button></footer></main>
+<dialog><h2 data-t="error"></h2><p id="detail"></p><form method="dialog"><button data-t="close"></button></form></dialog>
+</body></html>

@@ -1,3 +1,4 @@
+#include "minecraft/launch/HorizonLanguage.h"
 #include "HorizonPage.h"
 #include "Application.h"
 #include "meta/Version.h"
@@ -21,7 +22,7 @@
 namespace {
 QString local(const char* en, const char* ru)
 {
-    return QString::fromUtf8(QLocale().language() == QLocale::Russian ? ru : en);
+    return hzText(en, ru);
 }
 
 QHash<QString, QString> gameVersions()

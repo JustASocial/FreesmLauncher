@@ -16,15 +16,23 @@ class QProgressBar;
 
 class HorizonMods final : public QWidget, public BasePage {
 public:
-    explicit HorizonMods(MinecraftInstance* instance);
+    explicit HorizonMods(MinecraftInstance* instance, QString kind, bool catalog = false);
     ~HorizonMods() override;
-    QString id() const override { return "mods"; }
-    QString displayName() const override { return "Horizon · Mods"; }
-    QIcon icon() const override { return QIcon::fromTheme("loadermods"); }
+    QString id() const override;
+    QString displayName() const override;
+    QIcon icon() const override;
+    bool busy() const { return bool(m_lock); }
     void openedImpl() override;
     bool apply() override;
 private:
+    void browse();
     void load();
+    void icons();
+    void localAction(bool remove);
+    QString m_kind;
+    bool m_catalog;
+    QHash<QString,bool> m_packs;
+    class QNetworkAccessManager* m_network;
     void filter();
     void selection();
     void execute(const QStringList& args);

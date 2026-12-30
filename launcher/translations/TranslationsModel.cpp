@@ -181,6 +181,9 @@ TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAb
     d = std::make_unique<Private>();
     d->m_dir.setPath(path);
     d->m_selectedLanguage = APPLICATION->settings()->get("Language").toString();
+    if (d->m_selectedLanguage.isEmpty()) {
+        d->m_selectedLanguage = QLocale::system().language() == QLocale::Russian ? "ru" : "en_US";
+    }
     FS::ensureFolderPathExists(path);
     reloadLocalFiles();
 

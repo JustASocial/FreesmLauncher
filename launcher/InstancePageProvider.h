@@ -37,13 +37,15 @@ class InstancePageProvider : protected QObject, public BasePageProvider {
             values.append(modsPage);
             values.append(new CoreModFolderPage(inst, inst->coreModList()));
             values.append(new NilModFolderPage(inst, inst->nilModList()));
+            values.append(new ResourcePackPage(inst, inst->resourcePackList()));
+            values.append(new GlobalDataPackPage(inst));
+            values.append(new TexturePackPage(inst, inst->texturePackList()));
+            values.append(new ShaderPackPage(inst, inst->shaderPackList()));
         } else {
-            values.append(new HorizonMods(inst));
+            values.append(new HorizonMods(inst, "mod"));
+            values.append(new HorizonMods(inst, "resource"));
+            values.append(new HorizonMods(inst, "shader"));
         }
-        values.append(new ResourcePackPage(inst, inst->resourcePackList()));
-        values.append(new GlobalDataPackPage(inst));
-        values.append(new TexturePackPage(inst, inst->texturePackList()));
-        values.append(new ShaderPackPage(inst, inst->shaderPackList()));
         values.append(new NotesPage(inst));
         values.append(new WorldListPage(inst, inst->worldList()));
         values.append(new ServersPage(inst));

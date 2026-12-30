@@ -282,6 +282,7 @@ set(MINECRAFT_SOURCES
     minecraft/launch/ElySession.cpp
     ui/pages/modplatform/HorizonPage.cpp
     ui/pages/instance/HorizonMods.cpp
+    ui/pages/instance/HorizonImport.cpp
     minecraft/launch/LauncherPartLaunch.cpp
     minecraft/launch/LauncherPartLaunch.h
     minecraft/launch/MinecraftTarget.cpp
@@ -903,6 +904,7 @@ SET(LAUNCHER_SOURCES
     # GUI - themes
     ui/themes/FusionTheme.cpp
     ui/themes/FusionTheme.h
+    ui/themes/MaterialTheme.cpp
     ui/themes/FreesmTheme.cpp
     ui/themes/FreesmTheme.h
     ui/themes/GruvboxTheme.cpp
@@ -1639,3 +1641,5 @@ if(CLANG_FORMAT)
 else()
     message(WARNING "Unable to find `clang-format`. Not creating custom target")
 endif()
+
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../installer/web/fonts" DESTINATION "${BINARY_DEST_DIR}" COMPONENT Runtime)
